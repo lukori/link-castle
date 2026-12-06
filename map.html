@@ -74,7 +74,7 @@ input,textarea{font:inherit;color:inherit}:focus-visible{outline:1px solid var(-
 <div id="err"></div>
 <button id="menu" aria-label="רשימה" aria-controls="list" aria-expanded="false"><i></i><i></i></button>
 <nav id="list"><div id="find"><input id="search" type="search" placeholder="חיפוש" aria-label="חיפוש ברשימה"><div id="modes" role="group" aria-label="לפי מה לחפש"><button data-mode="all" aria-pressed="true">הכול</button><button data-mode="name" aria-pressed="false">שם</button><button data-mode="topic" aria-pressed="false">נושא</button></div><div id="picks"></div></div><p id="none" hidden>לא נמצא</p><ul id="items"></ul></nav>
-<a class="switch" href="https://lukori.github.io/link-forest/" aria-label="לעבור ליער" title="לעבור ליער"><svg viewBox="0 0 20 20" aria-hidden="true"><g fill="currentColor"><ellipse cx="5" cy="7.6" rx="2.2" ry="5.6"/><ellipse cx="10" cy="7.6" rx="2.2" ry="5.6"/><ellipse cx="15" cy="7.6" rx="2.2" ry="5.6"/><rect x="4.45" y="12" width="1.1" height="6" rx=".5"/><rect x="9.45" y="12" width="1.1" height="6" rx=".5"/><rect x="14.45" y="12" width="1.1" height="6" rx=".5"/></g></svg></a><a class="switch" href="https://lukori.github.io/link-sea/" aria-label="לעבור לים" title="לעבור לים"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6q2-2.6 4 0t4 0 4 0 4 0M2 10.5q2-2.6 4 0t4 0 4 0 4 0M2 15q2-2.6 4 0t4 0 4 0 4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a>
+<a class="switch" href="https://lukori.github.io/link-forest/" aria-label="לעבור ליער" title="לעבור ליער"><svg viewBox="0 0 20 20" aria-hidden="true"><g fill="currentColor"><ellipse cx="5" cy="7.6" rx="2.2" ry="5.6"/><ellipse cx="10" cy="7.6" rx="2.2" ry="5.6"/><ellipse cx="15" cy="7.6" rx="2.2" ry="5.6"/><rect x="4.45" y="12" width="1.1" height="6" rx=".5"/><rect x="9.45" y="12" width="1.1" height="6" rx=".5"/><rect x="14.45" y="12" width="1.1" height="6" rx=".5"/></g></svg></a>
 <button id="add" aria-label="להוסיף כרטיס" title="להוסיף כרטיס"><i></i><i></i></button>
 <div id="form-wrap" class="modal" hidden><form id="form" novalidate aria-label="כרטיס"><button type="button" id="form-x" class="x" aria-label="לסגור">×</button>
 <label>שם<input id="f-name" maxlength="60" autocomplete="name"></label>
@@ -658,15 +658,17 @@ const FW = 95, FH = 48, POLE = FH + 3;   // the banner's lower edge just above t
 const clothG = new THREE.PlaneGeometry(FW, FH, 18, 4).translate(FW / 2, -FH / 2, 0), poleG = new THREE.CylinderGeometry(1.6, 2, POLE + 6, 6).translate(0, (POLE + 6) / 2 - 6, 0);
 const poleMat = dragonize(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.28), lin(.22), lin(.17)) }));
 function drawBanner(c, k) {
-  const g = c.flagCan.getContext('2d'), Wc = c.flagCan.width, Hc = c.flagCan.height, col = '#ebeae5';   // every banner the same pale grey, nearly white
-  g.clearRect(0, 0, Wc, Hc); g.beginPath(); g.moveTo(0, 0); g.lineTo(Wc, 0); g.lineTo(Wc * .86, Hc / 2); g.lineTo(Wc, Hc); g.lineTo(0, Hc); g.closePath();   // swallow-tail
+  let g = c.flagCan.getContext('2d'); const Hc = c.flagCan.height, col = '#ebeae5';   // every banner the same pale grey, nearly white
+  const fs = 150, words = c.title.split(/\s+/); g.font = `700 ${fs}px Assistant, sans-serif`; let lines = [c.title];
+  if (g.measureText(c.title).width > 760 * .78 && words.length > 1) { let best = null; for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; } lines = [best[1], best[2]]; }
+  const natural = fs * 760 * .78 / Math.max(...lines.map(t => g.measureText(t).width)), want = lines.length > 1 ? 96 : 112, sx = natural < want ? Math.min(2.3, want / natural) : 1;
+  const Wc = Math.round(760 * sx); if (c.flagCan.width !== Wc) { c.flagCan.width = Wc; c.flagTex.dispose(); g = c.flagCan.getContext('2d'); } if (c.cloth) c.cloth.scale.x = sx;
+  g.clearRect(0, 0, Wc, Hc); g.beginPath(); g.moveTo(0, 0); g.lineTo(Wc, 0); g.lineTo(Wc - 760 * .14, Hc / 2); g.lineTo(Wc, Hc); g.lineTo(0, Hc); g.closePath();   // swallow-tail
   g.fillStyle = col; g.fill(); g.save(); g.clip(); const gr = g.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, 'rgba(255,255,255,.14)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc); g.restore();   // a soft fold of light
   g.strokeStyle = 'rgba(120,118,110,.55)'; g.lineWidth = 5; g.beginPath(); g.moveTo(10, 10); g.lineTo(Wc - 14, 10); g.moveTo(10, Hc - 10); g.lineTo(Wc - 14, Hc - 10); g.stroke();
-  const fs = 150, words = c.title.split(/\s+/); g.font = `700 ${fs}px Assistant, sans-serif`; let lines = [c.title];
-  if (g.measureText(c.title).width > Wc * .78 && words.length > 1) { let best = null; for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; } lines = [best[1], best[2]]; }
-  const widest = Math.max(...lines.map(t => g.measureText(t).width)), sz = Math.min(fs, fs * Wc * .78 / widest, lines.length > 1 ? 118 : 150); g.font = `700 ${sz}px Assistant, sans-serif`;
+  g.font = `700 ${fs}px Assistant, sans-serif`; const widest = Math.max(...lines.map(t => g.measureText(t).width)), sz = Math.min(fs, fs * (Wc - 760 * .22) / widest, lines.length > 1 ? 118 : 150); g.font = `700 ${sz}px Assistant, sans-serif`;
   g.fillStyle = '#34332f'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  lines.forEach((t, i) => { g.direction = /[֐-׿]/.test(t) ? 'rtl' : 'ltr'; g.fillText(t, Wc * .44, Hc / 2 + 4 + (i - (lines.length - 1) / 2) * sz * .98); });
+  lines.forEach((t, i) => { g.direction = /[֐-׿]/.test(t) ? 'rtl' : 'ltr'; g.fillText(t, (Wc - 760 * .14) / 2 + 12, Hc / 2 + 4 + (i - (lines.length - 1) / 2) * sz * .98); });
   c.flagTex.needsUpdate = true;
 }
 function initFlag(c, k) {
@@ -677,7 +679,7 @@ function initFlag(c, k) {
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
     { float u = position.x / ${FW}.; objectNormal = normalize(vec3(-cos(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * 5.5 / ${FW}. * u * 4.5, 0., 1.)); }`); };
   dragonize(m);
-  const cloth = new THREE.Mesh(clothG, m); cloth.position.y = POLE; cloth.castShadow = true;
+  const cloth = c.cloth = new THREE.Mesh(clothG, m); cloth.position.y = POLE; cloth.castShadow = true;
   const pole = new THREE.Mesh(poleG, poleMat); pole.castShadow = true;
   c.flag = new THREE.Group(); c.flag.add(pole, cloth); c.flag.visible = false; scene.add(c.flag); drawBanner(c, k);
 }

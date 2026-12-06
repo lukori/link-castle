@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ממלכת הלינקים · ניסוי מבט</title><link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-latin-400-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-hebrew-400-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
+@font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-latin-600-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-hebrew-600-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
+:root{--ink:#2a2a1c;--soft:#6d6b55;--paper:#fbfaf3}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#9db566;color:var(--ink);font:400 16px/1.4 Assistant,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#c.pan{cursor:grabbing}
+#grain{position:fixed;inset:0;pointer-events:none;opacity:.10;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .35 0 0 0 0 .2 0 0 0 1.4 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden;direction:ltr}
+.tag{position:absolute;left:0;top:0;will-change:transform}
+.tile{position:absolute;translate:-50% -50%;width:68px;height:68px;background:#fff;padding:5px;box-shadow:0 1px 1px rgba(60,50,20,.2),3px 5px 8px rgba(60,50,20,.25)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:var(--stick,0px);background:rgba(40,35,20,.55)}
+.name{position:absolute;translate:-50% 0;width:120px;text-align:center;font-size:12.5px;line-height:1.16;color:var(--ink);text-shadow:0 0 3px #fbf1d8,0 0 5px #fbf1d8,0 0 8px #fbf1d8}
+#panel{position:fixed;top:14px;right:14px;background:var(--paper);padding:14px 18px 16px;width:250px;display:flex;flex-direction:column;gap:12px;box-shadow:0 2px 10px rgba(50,50,20,.12)}
+#panel h1{margin:0;font-size:17px;font-weight:600}
+#panel .row{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}
+#panel .lbl{font-size:13px;color:var(--soft);width:100%}
+#panel button{color:var(--soft)}#panel button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:4px}#panel button:hover{color:var(--ink)}
+#panel input[type=range]{width:100%;accent-color:#5d6b3a}
+#panel .val{font-size:12px;color:var(--soft)}
+#help{position:fixed;left:0;right:0;bottom:22px;width:max-content;max-width:90vw;margin:0 auto;background:var(--paper);padding:5px 14px;font-size:15px;pointer-events:none}
+#err{position:fixed;inset:0;display:none;place-items:center;background:var(--paper);padding:30px;text-align:center}
+</style>
+<canvas id="c" aria-label="ממלכת הלינקים, ניסוי"></canvas>
+<div id="tags"></div><div id="grain"></div>
+<div id="panel">
+  <h1>ניסוי: איך מסתכלים על הממלכה</h1>
+  <div class="row" id="views"><span class="lbl">מבט</span>
+    <button data-v="top" aria-pressed="false">מלמעלה</button>
+    <button data-v="oblique" aria-pressed="true">מלמעלה בזווית</button>
+    <button data-v="iso" aria-pressed="false">איזומטרי</button></div>
+  <div><span class="lbl" style="font-size:13px;color:var(--soft)">הטיה <span class="val" id="tv"></span></span><input id="tilt" type="range" min="0" max="62" step="1"></div>
+  <div><span class="lbl" style="font-size:13px;color:var(--soft)">סיבוב <span class="val" id="yv"></span></span><input id="yaw" type="range" min="0" max="45" step="1"></div>
+  <div class="row" id="cardmode"><span class="lbl">הלינק</span>
+    <button data-m="flat" aria-pressed="true">שוכב בחצר</button>
+    <button data-m="float" aria-pressed="false">מרחף מעל</button></div>
+  <div class="row"><span class="lbl">שמש</span><button id="sun" aria-pressed="false">שמש נמוכה, צללים ארוכים</button></div>
+</div>
+<p id="help">גרירה מזיזה את המפה · גרירת טירה מזיזה אותה · קרבו טירות כדי שיתחברו · גלגלת לזום</p>
+<div id="err"></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ---------- the links (same cards as the sea) ---------- */
+const CARDS = [
+  { title: 'to boldly go · טריטוריות', img: 'cards/2dc146d2ba9c.jpg', x: -330, z: -90 },
+  { title: 'אין "לזרוק"', img: 'cards/1646775781df.jpg', x: -70, z: -150 },
+  { title: 'Cup Shadow', img: 'cards/fbed93c10a59.jpg', x: -200, z: 130 },
+  { title: 'מצגת', img: 'cards/57d7fff984fb.jpg', x: 400, z: -60 },
+  { title: 'neal.fun', img: 'cards/42df4bdc1882.jpg', x: 760, z: 20 },
+  { title: 'three.js examples', img: 'cards/6b01d7998c85.jpg', x: 560, z: 470 },
+  { title: 'Bruno Simon', img: 'cards/ade32ea25270.png', x: -760, z: 420 },
+];
+const LAKES = [{ x: 150, z: 360, rx: 150, rz: 105 }, { x: -820, z: -320, rx: 190, rz: 130 }, { x: 1060, z: -380, rx: 130, rz: 150 }, { x: -1200, z: 200, rx: 120, rz: 90 }];
+
+/* ---------- small helpers ---------- */
+const lin = c => Math.pow(c, 2.2);
+const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const PERM = new Float32Array(512 * 512); for (let i = 0; i < PERM.length; i++) PERM[i] = rnd();
+function vn(x, z) { const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz), g = (a, b) => PERM[((a & 511) << 9) | (b & 511)]; const A = g(xi, zi), B = g(xi + 1, zi), C = g(xi, zi + 1), D = g(xi + 1, zi + 1); return A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v; }
+const fbm = (x, z) => .55 * vn(x, z) + .3 * vn(x * 2.03 + 17, z * 2.03 + 9) + .15 * vn(x * 4.1 + 3, z * 4.1 + 41);
+
+/* ---------- land: every card raises a hill; neighbours melt into one ---------- */
+const A = 70, HALF = 104, K = 55, SLOPE = 200, HH = 58, LINK = 330, WATER = -6;
+function field(x, z) { let w = 0; for (const c of CARDS) { const qx = Math.abs(x - c.x) - HALF + 30, qz = Math.abs(z - c.z) - HALF + 30; const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 30; w += Math.exp(-Math.max(d, -40) / K); } return -K * Math.log(w + 1e-9); }
+function lakeMask(x, z) { let m = 0; for (const l of LAKES) { const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) + (fbm(x / 120, z / 120) - .5) * .5; m = Math.max(m, sst(1.1, .72, d)); } return m; }
+function ground(x, z) {
+  const D = field(x, z), wob = (fbm(x / 160 + 5, z / 160) - .5) * 40;
+  const hill = HH * sst(SLOPE, 0, D + wob * sst(-10, 60, D));
+  let base = (fbm(x / 340, z / 340) - .5) * 14 - 24 * lakeMask(x, z);
+  return { y: hill + base * (1 - hill / HH), D, hill };
+}
+
+/* ---------- renderer, scene, light ---------- */
+const cv = document.getElementById('c');
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'הדפדפן לא מצליח לצייר תלת־ממד כאן.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin(.60), lin(.71), lin(.40));
+const hemi = new THREE.HemisphereLight(0xfff4dc, 0x7d8a58, 1.9); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3; scene.add(sun, sun.target);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
+
+/* ---------- terrain mesh ---------- */
+const SIZE = 4200, N = 300;
+const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); tgeo.rotateX(-Math.PI / 2);
+tgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tgeo.attributes.position.count * 3), 3));
+const uv = tgeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * SIZE / 70, uv.getY(i) * SIZE / 70);
+function detailTex() {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 900; i++) { const x = rnd() * s, y = rnd() * s, l = 3 + rnd() * 5, a = (rnd() - .5) * .9; g.strokeStyle = `rgba(${60 + rnd() * 40},${80 + rnd() * 30},${30},${.10 + rnd() * .16})`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); g.stroke(); }
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(255,252,225,${.18 + rnd() * .2})`; g.fillRect(rnd() * s, rnd() * s, 1.4, 1.4); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const terrain = new THREE.Mesh(tgeo, new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex() })); terrain.receiveShadow = true; terrain.castShadow = true; scene.add(terrain);
+function paintTerrain() {
+  const p = tgeo.attributes.position, col = tgeo.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), G = ground(x, z), y = G.y; p.setY(i, y);
+    const n1 = fbm(x / 260, z / 260), n2 = fbm(x / 90 + 50, z / 90), n3 = fbm(x / 520 + 9, z / 520 + 4);
+    let r = mix(.68, .55, n1), g = mix(.78, .70, n1), b = mix(.45, .38, n1);                     // meadow
+    const hf = G.hill / HH, hl = hf * .45; r = mix(r, .66, hl); g = mix(g, .79, hl); b = mix(b, .44, hl);     // fresh hill grass
+    const rim = Math.max(0, 1 - Math.abs(hf - .1) / .1) * .10; r *= 1 - rim; g *= 1 - rim * .7; b *= 1 - rim * .5;   // a soft line at the foot
+    const dirt = sst(.70, .76, n2 * .6 + n3 * .5) * (1 - sst(-20, -60, G.D)) * (1 - hf); r = mix(r, .74, dirt * .7); g = mix(g, .64, dirt * .7); b = mix(b, .47, dirt * .7);
+    const cl = sst(-12, -40, G.D + (n2 - .5) * 30); r = mix(r, .90, cl * .85); g = mix(g, .85, cl * .85); b = mix(b, .69, cl * .85);  // trodden yard
+    const sand = sst(2, -3, y) * (1 - sst(WATER - 4, WATER - 12, y)); r = mix(r, .93, sand); g = mix(g, .87, sand); b = mix(b, .70, sand);
+    const bed = sst(WATER - 3, WATER - 12, y); r = mix(r, .55, bed); g = mix(g, .66, bed); b = mix(b, .58, bed);
+    col.setXYZ(i, lin(r), lin(g), lin(b));
+  }
+  p.needsUpdate = col.needsUpdate = true; tgeo.computeVertexNormals();
+}
+const water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.42), lin(.76), lin(.80)), transparent: true, opacity: .9 }));
+water.position.y = WATER; water.receiveShadow = true; scene.add(water);
+
+/* ---------- castle parts ---------- */
+const C = { stone: [.88, .84, .75], stone2: [.80, .77, .69], dark: [.46, .42, .38], yard: [.90, .85, .70], wood: [.55, .40, .28], flag: [.80, .22, .18], gold: [.93, .76, .35] };
+const ROOFS = [[.80, .42, .30], [.43, .50, .62], [.74, .52, .34], [.55, .36, .40]];
+function part(geo, color, x, y, z, ry = 0) {
+  geo = geo.index ? geo.toNonIndexed() : geo; if (ry) geo.rotateY(ry); geo.translate(x, y, z);
+  const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([lin(color[0]), lin(color[1]), lin(color[2])], i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
+const box = (w, h, d, x, y, z, c, ry) => part(new THREE.BoxGeometry(w, h, d), c, x, y + h / 2, z, ry);
+const cyl = (r, h, x, y, z, c, s = 14) => part(new THREE.CylinderGeometry(r, r * 1.04, h, s), c, x, y + h / 2, z);
+const cone = (r, h, x, y, z, c, s = 14) => part(new THREE.ConeGeometry(r, h, s), c, x, y + h / 2, z, s === 4 ? Math.PI / 4 : 0);
+function merlonsLine(out, x0, z0, x1, z1, y, c) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.floor(L / 11)), ry = -Math.atan2(z1 - z0, x1 - x0); for (let i = 0; i < n; i++) { const t = (i + .5) / n; out.push(box(6, 7, 4, mix(x0, x1, t), y, mix(z0, z1, t), c, ry)); } }
+function merlonsRing(out, x, z, r, y, c) { const n = Math.round(r * .5); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(box(5, 7, 4, x + Math.cos(a) * (r - 2), y, z + Math.sin(a) * (r - 2), c, -a + Math.PI / 2)); } }
+function tower(out, x, z, r, h, roof, roofC) {
+  out.push(cyl(r, h, x, 0, z, C.stone2)); out.push(cyl(r + 2, 3, x, h - 3, z, C.stone));
+  if (roof) out.push(cone(r + 4, r * 1.8, x, h, z, roofC)); else merlonsRing(out, x, z, r + 2, h, C.stone);
+  out.push(box(3, 7, 1, x + r * .7, h * .55, z + r * .72, C.dark, -Math.PI / 4));
+}
+function buildCastle(k) {
+  seed = 1000 + k * 7919; for (let i = 0; i < 5; i++) rnd();
+  const out = [], W = A + 6, H = 28, roofC = ROOFS[Math.floor(rnd() * ROOFS.length)], roofed = rnd() < .75, keepCorner = Math.floor(rnd() * 4);
+  // curtain walls (gate in front, +z)
+  out.push(box(2 * W, H, 12, 0, 0, -W, C.stone), box(12, H, 2 * W, -W, 0, 0, C.stone), box(12, H, 2 * W, W, 0, 0, C.stone));
+  out.push(box(W - 15, H, 12, -(W + 15) / 2, 0, W, C.stone), box(W - 15, H, 12, (W + 15) / 2, 0, W, C.stone));
+  out.push(box(32, 9, 14, 0, H - 9, W, C.stone2), box(22, H - 9, 2, 0, 0, W + 5, C.wood));
+  for (const [x0, z0, x1, z1] of [[-W, -W - 5, W, -W - 5], [-W - 5, -W, -W - 5, W], [W + 5, -W, W + 5, W], [-W, W + 5, -16, W + 5], [16, W + 5, W, W + 5]]) merlonsLine(out, x0, z0, x1, z1, H, C.stone);
+  // corner towers, one of them a big keep
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz], i) => {
+    const x = sx * W, z = sz * W;
+    if (i === keepCorner) { const kh = 66 + rnd() * 16; out.push(box(48, kh, 48, x, 0, z, C.stone2), box(52, 3, 52, x, kh - 3, z, C.stone)); const pr = rnd() < .6; if (pr) out.push(cone(38, 34, x, kh, z, roofC, 4)); else { merlonsLine(out, x - 23, z - 25, x + 23, z - 25, kh, C.stone); merlonsLine(out, x - 23, z + 25, x + 23, z + 25, kh, C.stone); merlonsLine(out, x - 25, z - 23, x - 25, z + 23, kh, C.stone); merlonsLine(out, x + 25, z - 23, x + 25, z + 23, kh, C.stone); }
+      const top = pr ? kh + 30 : kh; out.push(box(1.5, 26, 1.5, x, top, z, C.dark), box(16, 9, 1, x + 8.5, top + 16, z, C.flag)); }
+    else tower(out, x, z, 17, 46 + rnd() * 10, roofed, roofC);
+  });
+  tower(out, -22, W + 2, 11, 40, roofed, roofC); tower(out, 22, W + 2, 11, 40, roofed, roofC);
+  // little houses along the inside of the back wall
+  for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) { const hx = -W + 30 + i * 34 + rnd() * 6; if (keepCorner < 2 && Math.abs(hx - (keepCorner === 0 ? -W : W)) < 44) continue; out.push(box(26, 12, 16, hx, 0, -W + 15, C.stone2)); const r = part(new THREE.CylinderGeometry(11, 11, 28, 3), roofC, 0, 0, 0); r.rotateZ(Math.PI / 2); r.rotateY(0); r.translate(hx, 16, -W + 15); out.push(r); }
+  const g = mergeGeometries(out.map(o => { o.deleteAttribute('uv'); return o; })); return g;
+}
+const castleMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const loader = new THREE.TextureLoader();
+CARDS.forEach((c, k) => {
+  c.mesh = new THREE.Mesh(buildCastle(k), castleMat); c.mesh.castShadow = c.mesh.receiveShadow = true; scene.add(c.mesh);
+  // the card lying in the yard: a sheet of paper with the picture
+  const can = document.createElement('canvas'); can.width = can.height = 256; const g = can.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(can); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const im = new Image(); im.onload = () => { const s = Math.min(im.width, im.height); g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 16, 16, 224, 224); tex.needsUpdate = true; }; im.src = c.img;
+  c.sheet = new THREE.Mesh(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex })); scene.add(c.sheet);
+  c.tag = document.createElement('div'); c.tag.className = 'tag'; c.tag.innerHTML = `<div class="tile"><img alt=""></div><div class="name"></div>`; c.tag.querySelector('img').src = c.img; c.tag.querySelector('.name').textContent = c.title; document.getElementById('tags').append(c.tag);
+});
+function placeCastles() { for (const c of CARDS) { c.mesh.position.set(c.x, HH, c.z); c.sheet.position.set(c.x, HH + .6, c.z); } }
+
+/* ---------- walls that join castles that stand close ---------- */
+const linkMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); linkMesh.castShadow = linkMesh.receiveShadow = true; scene.add(linkMesh);
+function buildLinks() {
+  const out = [], W = A + 6;
+  for (let i = 0; i < CARDS.length; i++) for (let j = i + 1; j < CARDS.length; j++) {
+    const a = CARDS[i], b = CARDS[j], dist = Math.hypot(a.x - b.x, a.z - b.z); if (dist > LINK) continue;
+    // nearest corners
+    let best = 1e9, P, Q; for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const [tx, tz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const px = a.x + sx * W, pz = a.z + sz * W, qx = b.x + tx * W, qz = b.z + tz * W, d = Math.hypot(px - qx, pz - qz); if (d < best) { best = d; P = [px, pz]; Q = [qx, qz]; } }
+    const L = best, n = Math.max(1, Math.ceil(L / 12)), ry = -Math.atan2(Q[1] - P[1], Q[0] - P[0]);
+    for (let s = 0; s < n; s++) { const t = (s + .5) / n, x = mix(P[0], Q[0], t), z = mix(P[1], Q[1], t), y = ground(x, z).y; out.push(box(L / n + .6, 26 + 16, 11, x, y - 16, z, C.stone, ry)); if (s % 1 === 0) { const ox = Math.sin(-ry) * 0, oz = 0; out.push(box(5, 7, 4, x + ox, y + 26, z + oz, C.stone, ry)); } }
+    if (L > 110) { const x = mix(P[0], Q[0], .5), z = mix(P[1], Q[1], .5), y = ground(x, z).y; const t = []; tower(t, 0, 0, 13, 44, true, ROOFS[(i + j) % 4]); for (const g of t) { g.translate(x, y - 4, z); out.push(g); } }
+  }
+  linkMesh.geometry.dispose(); linkMesh.geometry = out.length ? mergeGeometries(out.map(o => { o.deleteAttribute('uv'); return o; })) : new THREE.BufferGeometry();
+}
+
+/* ---------- rocks, trees, sheep ---------- */
+const ROCKS = 170, TREES = 90;
+const rockMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), ROCKS); rockMesh.castShadow = rockMesh.receiveShadow = true; scene.add(rockMesh);
+const crownMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), TREES); crownMesh.castShadow = true; crownMesh.receiveShadow = true; scene.add(crownMesh);
+const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.12, .16, 1, 6).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.47), lin(.37), lin(.29)) }), TREES); trunkMesh.castShadow = true; scene.add(trunkMesh);
+seed = 99; const rocks = [], trees = [];
+while (rocks.length < ROCKS) { const x = (rnd() - .5) * 3000, z = (rnd() - .5) * 2200; if (rnd() < fbm(x / 300, z / 300) * 1.4 - .25) rocks.push({ x, z, s: 3 + Math.pow(rnd(), 2.5) * 16, ry: rnd() * 6, sq: .45 + rnd() * .3, c: .62 + rnd() * .2 }); }
+while (trees.length < TREES) { const x = (rnd() - .5) * 3200, z = (rnd() - .5) * 2400; if (fbm(x / 380 + 40, z / 380) > .58 + rnd() * .12) trees.push({ x, z, s: 13 + rnd() * 9, h: 14 + rnd() * 10, c: rnd() }); }
+const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
+function placeProps() {
+  rocks.forEach((r, i) => { const G = ground(r.x, r.z), ok = G.D > 30 && G.y > WATER - 10; E.set(0, r.ry, .2); Q4.setFromEuler(E); M4.compose(V3.set(r.x, G.y - r.s * .15, r.z), Q4, ok ? S3.set(r.s, r.s * r.sq, r.s * .8) : S3.set(0, 0, 0)); rockMesh.setMatrixAt(i, M4); COL.setRGB(lin(r.c + .1), lin(r.c + .09), lin(r.c + .05)); rockMesh.setColorAt(i, COL); });
+  trees.forEach((t, i) => { const G = ground(t.x, t.z), ok = G.D > 55 && G.y > WATER + 2; Q4.identity(); M4.compose(V3.set(t.x, G.y, t.z), Q4, ok ? S3.set(t.s, t.h, t.s) : S3.set(0, 0, 0)); trunkMesh.setMatrixAt(i, M4); M4.compose(V3.set(t.x, G.y + t.h + t.s * .55, t.z), Q4, ok ? S3.set(t.s, t.s * .9, t.s) : S3.set(0, 0, 0)); crownMesh.setMatrixAt(i, M4); COL.setRGB(lin(mix(.42, .58, t.c)), lin(mix(.56, .67, t.c)), lin(mix(.32, .38, t.c))); crownMesh.setColorAt(i, COL); });
+  for (const m of [rockMesh, crownMesh, trunkMesh]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+// sheep: a wool ball, a dark face, four short legs
+const wool = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.97), lin(.96), lin(.92)), flatShading: true }), face = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.24), lin(.21), lin(.19)) });
+const bodyG = new THREE.IcosahedronGeometry(1, 1).scale(6.5, 5.2, 9), headG = new THREE.SphereGeometry(2.9, 8, 6).scale(1, 1, 1.3), legG = new THREE.CylinderGeometry(.9, .9, 5, 5);
+const sheep = [], FLOCKS = [[60, 620, 9], [-560, -560, 8], [980, 260, 7], [-1050, -40, 6], [420, -500, 6]];
+seed = 4242;
+for (const [fx, fz, n] of FLOCKS) for (let i = 0; i < n; i++) {
+  const g = new THREE.Group(), b = new THREE.Mesh(bodyG, wool); b.position.y = 8; g.add(b); const h = new THREE.Mesh(headG, face); h.position.set(0, 9, 10); g.add(h);
+  for (const [lx, lz] of [[-3, -4], [3, -4], [-3, 4], [3, 4]]) { const l = new THREE.Mesh(legG, face); l.position.set(lx, 2.5, lz); g.add(l); }
+  g.traverse(o => { o.castShadow = true; }); const s = .85 + rnd() * .3; g.scale.setScalar(s); scene.add(g);
+  sheep.push({ g, x: fx + (rnd() - .5) * 160, z: fz + (rnd() - .5) * 160, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 5 + rnd() * 4 });
+}
+function stepSheep(dt) {
+  for (const s of sheep) {
+    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1 + rnd() * 3; s.a += (rnd() - .5) * 2; } }
+    else { s.walk -= dt; const toC = Math.atan2(s.fz - s.z, s.fx - s.x), far = Math.hypot(s.fx - s.x, s.fz - s.z); if (far > 130) s.a += Math.sin(toC - s.a) * dt * 1.5;
+      const nx = s.x + Math.cos(s.a) * s.sp * dt, nz = s.z + Math.sin(s.a) * s.sp * dt, G = ground(nx, nz);
+      if (G.y < WATER + 1.5 || G.D < 45) { s.a += Math.PI * (.6 + rnd() * .4); } else { s.x = nx; s.z = nz; }
+      if (s.walk <= 0) s.wait = 2 + rnd() * 6; }
+    const G = ground(s.x, s.z); s.g.position.set(s.x, G.y, s.z); s.g.rotation.y = Math.PI / 2 - s.a;
+    if (G.D < 20) { s.fx += (s.x - s.fx) * .02; }
+  }
+}
+
+/* ---------- camera: tilt from straight down, and yaw ---------- */
+const VIEWS = { top: [0, 0], oblique: [28, 0], iso: [55, 45] };
+const view = { x: 120, z: 100, zoom: 1, tilt: 28, yaw: 0 }; let want = { tilt: 28, yaw: 0, zoom: 1.0 };
+const $tilt = document.getElementById('tilt'), $yaw = document.getElementById('yaw');
+function setView(name) { want.tilt = VIEWS[name][0]; want.yaw = VIEWS[name][1]; document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === name)); }
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => setView(b.dataset.v));
+$tilt.oninput = () => { want.tilt = +$tilt.value; document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', false)); };
+$yaw.oninput = () => { want.yaw = +$yaw.value; document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', false)); };
+let cardMode = 'flat'; document.querySelectorAll('#cardmode button').forEach(b => b.onclick = () => { cardMode = b.dataset.m; document.querySelectorAll('#cardmode button').forEach(o => o.setAttribute('aria-pressed', o === b)); });
+let lowSun = false; const $sun = document.getElementById('sun'); $sun.onclick = () => { lowSun = !lowSun; $sun.setAttribute('aria-pressed', lowSun); };
+
+function applyCam() {
+  const W = innerWidth, H = innerHeight, t = view.tilt * Math.PI / 180, y = view.yaw * Math.PI / 180;
+  cam.left = -W / 2 / view.zoom; cam.right = W / 2 / view.zoom; cam.top = H / 2 / view.zoom; cam.bottom = -H / 2 / view.zoom; cam.updateProjectionMatrix();
+  const R = 3000, dir = new THREE.Vector3(Math.sin(t) * Math.sin(y), Math.cos(t), Math.sin(t) * Math.cos(y));
+  cam.up.set(-Math.sin(y), 0, -Math.cos(y)); cam.position.set(view.x + dir.x * R, HH * .5 + dir.y * R, view.z + dir.z * R); cam.lookAt(view.x, HH * .5, view.z);
+  // sun from the upper left of the screen; shadow box follows the view
+  const sel = lowSun ? .42 : .85, saz = y + Math.PI * 1.25, ext = Math.max(W, H / Math.max(.3, Math.cos(t))) / view.zoom * .62 + 260;
+  sun.position.set(view.x + Math.cos(saz) * Math.cos(sel) * 1500, Math.sin(sel) * 1500, view.z + Math.sin(saz) * Math.cos(sel) * 1500); sun.target.position.set(view.x, 0, view.z);
+  sun.intensity = lowSun ? 3.0 : 2.8; hemi.intensity = lowSun ? 1.35 : 1.55;
+  const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 100; sc.far = 3500; sc.updateProjectionMatrix();
+}
+
+/* ---------- pointer: pan the land, or carry a castle ---------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+function onPlane(e, h) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); plane.constant = -h; return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null; }
+let drag = null, dirty = true;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); const p = onPlane(e, HH);
+  let pick = null; if (p) for (const c of CARDS) if (Math.abs(p.x - c.x) < A + 24 && Math.abs(p.z - c.z) < A + 24) pick = c;
+  if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z }; else { drag = { pan: onPlane(e, HH * .5) }; cv.classList.add('pan'); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.card) { const p = onPlane(e, HH); if (p) { drag.card.x = p.x - drag.ox; drag.card.z = p.z - drag.oz; dirty = true; } }
+  else if (drag.pan) { const p = onPlane(e, HH * .5); if (p) { view.x -= p.x - drag.pan.x; view.z -= p.z - drag.pan.z; applyCam(); } }
+});
+const end = () => { drag = null; cv.classList.remove('pan'); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6, Math.max(.35, want.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))); }, { passive: false });
+
+/* ---------- tags (HTML card + name) follow their castle ---------- */
+const P3 = new THREE.Vector3();
+function toScreen(x, y, z) { P3.set(x, y, z).project(cam); return [(P3.x + 1) / 2 * innerWidth, (1 - P3.y) / 2 * innerHeight]; }
+function placeTags() {
+  const lift = cardMode === 'float' ? 95 : 0;
+  for (const c of CARDS) {
+    c.sheet.visible = cardMode === 'flat';
+    const [x, y] = toScreen(c.x, HH, c.z), [nx, ny] = toScreen(c.x, HH, c.z + A + 26), [ux, uy] = toScreen(c.x, HH + lift, c.z);
+    c.tag.style.transform = `translate(${x}px,${y}px)`;
+    const tile = c.tag.firstChild, nm = c.tag.lastChild; tile.style.display = cardMode === 'float' ? '' : 'none';
+    tile.style.left = (ux - x) + 'px'; tile.style.top = (uy - y) + 'px'; tile.style.setProperty('--stick', Math.max(0, (y - uy) - 34 - 5) + 'px');
+    nm.style.left = (nx - x) + 'px'; nm.style.top = (ny - y + 6) + 'px';
+  }
+}
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5);
+  view.tilt += (want.tilt - view.tilt) * k; view.yaw += (want.yaw - view.yaw) * k; view.zoom *= Math.exp((Math.log(want.zoom) - Math.log(view.zoom)) * k);
+  $tilt.value = Math.round(view.tilt); $yaw.value = Math.round(view.yaw); document.getElementById('tv').textContent = Math.round(view.tilt) + '°'; document.getElementById('yv').textContent = Math.round(view.yaw) + '°';
+  if (dirty) { paintTerrain(); placeCastles(); buildLinks(); placeProps(); dirty = false; }
+  stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, cam); placeTags();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__castle = { view, want, CARDS };
+</script>

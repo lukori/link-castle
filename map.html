@@ -105,6 +105,15 @@ function noiseTex() {
   const t = new THREE.DataTexture(out, NS, NS, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 const NOISE = noiseTex();
+function dragonize(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, { uDragonTex: { value: DTEX }, uDragon: U.dragon, uDragon2: U.dragon2 });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 dw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n dw = instanceMatrix * dw;\n#endif\n vDW = (modelMatrix * dw).xyz; }');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; ' + DRAGON_GL_U + '\n' + DRAGON_GL_F).replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vDW));\n#include <opaque_fragment>');
+  };
+  return mat;
+}
 /* a dragon seen from below: spread wings with scalloped trailing edges, a long tail (wingspan = 1 unit of the texture's width) */
 function dragonTex() {
   const Wt = 512, Ht = 320, a = document.createElement('canvas'), g = a.getContext('2d'); a.width = Wt; a.height = Ht; const cx = Wt / 2;
@@ -125,12 +134,14 @@ function dragonTex() {
   const t = new THREE.CanvasTexture(b); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
 const DTEX = dragonTex();
+const DRAGON_GL_U = 'uniform sampler2D uDragonTex; uniform vec4 uDragon; uniform vec2 uDragon2;';
+const DRAGON_GL_F = `float dragonShadow(vec3 w) { if (uDragon2.x < 1.) return 0.; vec2 d = w.xz - uDragon.xy, f = uDragon.zw; vec2 q = vec2(dot(d, vec2(f.y, -f.x)) / uDragon2.y, dot(d, f)) / uDragon2.x;
+  vec2 uv = vec2(.5 + q.x, .7 + q.y / .625);   /* canvas textures are flipped: v = 1 is the head end */ if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return 0.; return texture2D(uDragonTex, uv).r; }
+`;
 const GL_COMMON = `
 uniform sampler2D uNoise; uniform float uT, uZoom; varying vec3 vW; varying vec3 vWN;
-uniform sampler2D uDragonTex; uniform vec4 uDragon; uniform vec2 uDragon2;   /* where it is, which way it flies; wingspan, wing beat */
-float dragonShadow(vec3 w) { if (uDragon2.x < 1.) return 0.; vec2 d = w.xz - uDragon.xy, f = uDragon.zw; vec2 q = vec2(dot(d, vec2(f.y, -f.x)) / uDragon2.y, dot(d, f)) / uDragon2.x;
-  vec2 uv = vec2(.5 + q.x, .7 + q.y / .625);   /* canvas textures are flipped: v = 1 is the head end */ if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return 0.; return texture2D(uDragonTex, uv).r; }
-vec4 nz(vec2 p, float s) { vec4 a = texture2D(uNoise, p / s), b = texture2D(uNoise, mat2(.8, -.6, .6, .8) * p / (s * 1.618) + .37); return clamp(.5 + (a + b - 1.) * .72, 0., 1.); }   /* two lattices, so it never tiles */
+${DRAGON_GL_U}   /* where it is, which way it flies; wingspan, wing beat */
+${DRAGON_GL_F}vec4 nz(vec2 p, float s) { vec4 a = texture2D(uNoise, p / s), b = texture2D(uNoise, mat2(.8, -.6, .6, .8) * p / (s * 1.618) + .37); return clamp(.5 + (a + b - 1.) * .72, 0., 1.); }   /* two lattices, so it never tiles */
 float fineMarks() { return 1. - smoothstep(1.3, 2.1, 1. / uZoom); }   /* small marks fade out as you zoom out, before they turn into a pattern */
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
@@ -375,8 +386,8 @@ CARDS.forEach(c => {
   const tex = new THREE.CanvasTexture(can); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   c.fullCan = document.createElement('canvas'); c.fullTex = new THREE.CanvasTexture(c.fullCan); c.fullTex.colorSpace = THREE.SRGBColorSpace; c.fullTex.anisotropy = 8;
   c.im = new Image(); c.im.onload = () => { coverDraw(g, c.im, 16, 16, 224, 224); if (CARD.border) { g.strokeStyle = CARD.ink; g.lineWidth = 5; g.strokeRect(4, 4, 248, 248); } tex.needsUpdate = true; drawFull(c); }; c.im.src = c.img;
-  c.sheet = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ map: tex, transparent: true })); scene.add(c.sheet);
-  c.full = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ map: c.fullTex, transparent: true, opacity: 0 })); scene.add(c.full);
+  c.sheet = new THREE.Mesh(unitSheet, dragonize(new THREE.MeshBasicMaterial({ map: tex, transparent: true }))); scene.add(c.sheet);
+  c.full = new THREE.Mesh(unitSheet, dragonize(new THREE.MeshBasicMaterial({ map: c.fullTex, transparent: true, opacity: 0 }))); scene.add(c.full);
   c.shade = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ color: 0x3a3320, transparent: true, opacity: .22, depthWrite: false })); scene.add(c.shade);
   c.tag = document.createElement('div'); c.tag.className = 'tag'; c.tag.innerHTML = `<div class="tile"><img alt=""></div><div class="name"></div>`; c.tag.querySelector('img').src = c.img; c.tag.querySelector('.name').textContent = c.title; document.getElementById('tags').append(c.tag);
   c.tx = c.x; c.tz = c.z; drawFull(c);
@@ -412,7 +423,7 @@ function plantMat(flat, sway, leafy) {
         diffuseColor.rgb *= (.84 + .3 * smoothstep(.42, .6, g.z)) * (.9 + .2 * g2.x);              /* clumps of leaves catch the light */
         diffuseColor.rgb *= mix(.66, 1.08, smoothstep(.3, .95, vH));                               /* dark inside and underneath */
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, .86), smoothstep(.6, .8, g2.w) * .5); diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }` : `#include <color_fragment>
-      { vec4 g = nz(vW.xz + vW.y, 6.); diffuseColor.rgb *= .86 + .28 * g.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .92, .72), smoothstep(.6, .78, g.y) * step(.3, vWN.y) * .6); }`);
+      { vec4 g = nz(vW.xz + vW.y, 6.); diffuseColor.rgb *= .86 + .28 * g.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .92, .72), smoothstep(.6, .78, g.y) * step(.3, vWN.y) * .6); diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }`);
   };
   return m;
 }
@@ -460,7 +471,7 @@ function sow(i, j, G) {
 }
 
 /* ================= sheep: wool, dark face, four legs that step ================= */
-const wool = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.97), lin(.96), lin(.92)), flatShading: true }), face = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.22), lin(.20), lin(.19)), flatShading: true });
+const wool = dragonize(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.97), lin(.96), lin(.92)), flatShading: true })), face = dragonize(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.22), lin(.20), lin(.19)), flatShading: true }));
 const bodyG = blob([[0, 0, -3, 6], [0, .5, 2.5, 6.2], [-2.5, 1.5, 0, 4.5], [2.5, 1.5, 0, 4.5], [0, 3, -1, 4.6]], 1), headG = new THREE.SphereGeometry(2.7, 8, 6).scale(1, 1, 1.35), earG = new THREE.BoxGeometry(2.6, .7, 1.2), legG = new THREE.CylinderGeometry(.95, .8, 5.5, 5).translate(0, -2.75, 0);
 const sheep = [], FLOCKS = [[40, 160, 8], [-560, -620, 8], [980, 300, 7], [-1060, -40, 7], [360, -470, 6], [-200, 700, 6]];
 seed = 4242;
@@ -469,7 +480,7 @@ for (const [fx, fz, n] of FLOCKS) for (let i = 0; i < n; i++) {
   const head = new THREE.Group(); head.position.set(0, 2, 9.5); const hm = new THREE.Mesh(headG, face); hm.position.z = 2; head.add(hm); for (const s of [-1, 1]) { const e = new THREE.Mesh(earG, face); e.position.set(s * 3, 1, 1); e.rotation.z = s * .3; head.add(e); } body.add(head);
   const legs = []; for (const [lx, lz] of [[-2.8, -4.5], [2.8, -4.5], [-2.8, 4.5], [2.8, 4.5]]) { const l = new THREE.Mesh(legG, face); l.position.set(lx, 5.5, lz); g.add(l); legs.push(l); }
   g.traverse(o => { o.castShadow = true; }); g.scale.setScalar(.85 + rnd() * .3); scene.add(g);
-  sheep.push({ g, body, head, legs, x: fx + (rnd() - .5) * 170, z: fz + (rnd() - .5) * 170, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 7 + rnd() * 4, ph: rnd() * 6, go: 0 });
+  sheep.push({ g, body, head, legs, x: fx + (rnd() - .5) * 170, z: fz + (rnd() - .5) * 170, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 7 + rnd() * 4, ph: rnd() * 6, go: 0, hx: fx, hz: fz });
 }
 // the height of the terrain mesh as drawn (the same two triangles per square), not of the smooth function under it
 function meshY(x, z) {
@@ -478,16 +489,29 @@ function meshY(x, z) {
   return u + v <= 1 ? ya + (yd - ya) * u + (yb - ya) * v : yc + (yb - yc) * (1 - u) + (yd - yc) * (1 - v);
 }
 function castleNear(x, z, m) { for (const c of CARDS) if (Math.abs(x - c.x) < OPEN_W / 2 + 42 + m && Math.abs(z - c.z) < c.Ho / 2 + 42 + m) return c; return null; }
+// can a sheep stand here? not in water, not by a castle, not on a steep slope
+function sheepFree(x, z) {
+  if (ground(x, z).y < WATER + 1.5 || castleNear(x, z, 30)) return false;
+  return Math.abs(meshY(x + 7, z) - meshY(x - 7, z)) / 14 < .42 && Math.abs(meshY(x, z + 7) - meshY(x, z - 7)) / 14 < .42;
+}
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function stepSheep(dt) {
   for (const s of sheep) {
-    const inside = castleNear(s.x, s.z, 0);
-    if (inside) { s.a = Math.atan2(s.z - inside.z, s.x - inside.x); s.wait = 0; s.walk = Math.max(s.walk, 1); s.fx = s.x + Math.cos(s.a) * 160; s.fz = s.z + Math.sin(s.a) * 160; }
-    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1.5 + rnd() * 3; s.a += (rnd() - .5) * 2; } }
-    else { s.walk -= dt; const toC = Math.atan2(s.fz - s.z, s.fx - s.x); if (Math.hypot(s.fx - s.x, s.fz - s.z) > 140) s.a += Math.sin(toC - s.a) * dt * 1.5;
-      const nx = s.x + Math.cos(s.a) * s.sp * s.go * dt, nz = s.z + Math.sin(s.a) * s.sp * s.go * dt, G = ground(nx, nz);
-      const ca = Math.cos(s.a) * 7, sa = Math.sin(s.a) * 7, steep = Math.abs(meshY(nx + ca, nz + sa) - meshY(nx - ca, nz - sa)) / 14;
-      if (!inside && (G.y < WATER + 1.5 || steep > .42 || castleNear(nx, nz, 30))) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
+    if (s.ta === undefined) s.ta = s.a;
+    const inside = castleNear(s.x, s.z, 0), stuck = !inside && !sheepFree(s.x, s.z);   // stuck: already on ground it shouldn't be on
+    if (inside) { s.ta = Math.atan2(s.z - inside.z, s.x - inside.x); s.wait = 0; s.walk = Math.max(s.walk, 1); s.fx = s.x + Math.cos(s.ta) * 160; s.fz = s.z + Math.sin(s.ta) * 160; }
+    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1.5 + rnd() * 3; s.ta = s.a + (rnd() - .5) * 2; } }
+    else { s.walk -= dt;
+      if (!inside && Math.hypot(s.fx - s.x, s.fz - s.z) > 140) s.ta += angDiff(Math.atan2(s.fz - s.z, s.fx - s.x), s.ta) * Math.min(1, dt * 1.5);   // drift back towards the flock
+      // the way it wants to go is blocked: choose once the nearest open way, and stop being pulled back to the old place
+      if (stuck) { s.ta = Math.atan2(s.hz - s.z, s.hx - s.x); s.wait = 0; s.walk = Math.max(s.walk, .5); }    // walk calmly home until out of it
+      else if (!inside && !sheepFree(s.x + Math.cos(s.ta) * 14, s.z + Math.sin(s.ta) * 14)) {
+        let best = null; for (let k = 1; k <= 8 && best === null; k++) for (const sg of [1, -1]) { const t = s.ta + sg * k * Math.PI / 8; if (sheepFree(s.x + Math.cos(t) * 14, s.z + Math.sin(t) * 14)) { best = t; break; } }
+        if (best !== null) s.ta = best; s.fx = s.x + Math.cos(s.ta) * 60; s.fz = s.z + Math.sin(s.ta) * 60; }
+      const face = Math.max(0, Math.cos(angDiff(s.ta, s.a))), step = s.sp * s.go * face * dt, nx = s.x + Math.cos(s.a) * step, nz = s.z + Math.sin(s.a) * step;   // turns first, then walks
+      if (inside || stuck || sheepFree(nx, nz)) { s.x = nx; s.z = nz; }
       if (s.walk <= 0) s.wait = 2 + rnd() * 6; }
+    const d = angDiff(s.ta, s.a); s.a += Math.sign(d) * Math.min(Math.abs(d), dt * 2.2);                 // a calm, steady turn
     const moving = s.wait <= 0 ? 1 : 0; s.go += (moving - s.go) * Math.min(1, dt * 4); s.ph += dt * s.sp * s.go * 1.1;
     const sw = Math.sin(s.ph) * .55 * s.go; s.legs[0].rotation.x = s.legs[3].rotation.x = sw; s.legs[1].rotation.x = s.legs[2].rotation.x = -sw;
     s.body.position.y = 9 + Math.abs(Math.cos(s.ph)) * .7 * s.go; s.body.rotation.z = Math.sin(s.ph) * .04 * s.go;
@@ -624,5 +648,5 @@ function frame(now) {
 }
 recentre(true);
 requestAnimationFrame(frame);
-window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; }, DR, U };
+window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; }, DR, U, sheep };
 </script>

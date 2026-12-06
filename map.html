@@ -614,6 +614,97 @@ function stepSheep(dt) {
   }
 }
 
+/* ================= a longship rows up and down one of the big lakes ================= */
+const ship = (() => {
+  const L = 100, B = 12.5, g = new THREE.Group(), C3 = (r, gg, b) => new THREE.Color().setRGB(lin(r), lin(gg), lin(b));
+  const mat = (c, o = {}) => dragonize(new THREE.MeshLambertMaterial({ color: C3(...c), flatShading: true, ...o }));
+  // the hull: sections along its length (the bow towards +z), each a U from gunwale over the keel to gunwale; the sheer sweeps up at both ends
+  const hp = (u, v) => { const s = 1 - u * u, b = B * Math.pow(s, .55), top = 7 + 10 * Math.pow(Math.abs(u), 3.2), keel = -6 * Math.sqrt(s), th = v * Math.PI, sn = Math.sin(th);
+    return [b * Math.cos(th), top - (top - keel) * Math.pow(sn, .8), u * L / 2 * (1 - .1 * sn)]; };
+  const NU = 26, NV = 10, pos = [], col = [], plank = [[.55, .37, .22], [.47, .31, .18]];
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+    const u0 = -1 + 2 * i / NU, u1 = -1 + 2 * (i + 1) / NU, v0 = j / NV, v1 = (j + 1) / NV, a = hp(u0, v0), b = hp(u1, v0), c = hp(u1, v1), d = hp(u0, v1), k = plank[j % 2].map(lin);
+    for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(...k); }
+  }
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.computeVertexNormals();
+  const hull = new THREE.Mesh(hg, dragonize(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }))); g.add(hull);
+  const wood = mat([.40, .27, .17]), dark = mat([.26, .18, .12]), iron = mat([.42, .42, .44]);
+  // a floor of boards and a few sea chests
+  const deck = new THREE.Shape(); for (let k = 0; k <= 20; k++) { const u = -.86 + 1.72 * k / 20; deck[k ? 'lineTo' : 'moveTo'](B * .86 * Math.pow(1 - u * u, .55), u * L / 2); } for (let k = 20; k >= 0; k--) { const u = -.86 + 1.72 * k / 20; deck.lineTo(-B * .86 * Math.pow(1 - u * u, .55), u * L / 2); }
+  const dk = new THREE.Mesh(new THREE.ShapeGeometry(deck).rotateX(Math.PI / 2), dark); dk.position.y = 3.2; g.add(dk);
+  for (const z of [-26, -14, 14, 26]) for (const sx of [-1, 1]) { const ch = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 6), wood); ch.position.set(sx * 6.5, 4.9, z); g.add(ch); }
+  // a dragon's neck at the bow, a curl at the stern
+  const tube = (pts, r) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 24, r, 6), wood);
+  g.add(tube([[0, 13, 47], [0, 17, 50.5], [0, 24, 53], [0, 31, 53], [0, 35, 55], [0, 36, 58]], 1.9));
+  const head = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.4, 8).translate(0, 0, 2), wood); head.position.set(0, 36.5, 58.5); head.rotation.x = .25; g.add(head);
+  const jaw = new THREE.Mesh(new THREE.ConeGeometry(1.7, 5, 5).rotateX(Math.PI / 2), wood); jaw.position.set(0, 36, 64.5); g.add(jaw);
+  for (const sx of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(.9, 4, 4), wood); ear.position.set(sx * 1.2, 40, 57.5); ear.rotation.x = -.6; g.add(ear); }
+  g.add(tube([[0, 13, -47], [0, 18, -50.5], [0, 25, -52.5], [0, 31, -51.5], [0, 33.5, -48.5], [0, 32, -46], [0, 29.5, -46.8], [0, 29.8, -48.6]], 1.6));
+  for (const z of [44, -44]) { const band = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.2, 2.6), iron); band.position.set(0, 13, z * 1.04); g.add(band); }
+  // the mast, the yard, and the striped sail filled by the wind
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1.3, 64, 6).translate(0, 32, 0), wood); mast.position.z = 2; g.add(mast);
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, 58, 6).rotateZ(Math.PI / 2), wood); yard.position.set(0, 56, 3.4); g.add(yard);
+  const sc = document.createElement('canvas'); sc.width = 288; sc.height = 32; const sg = sc.getContext('2d');
+  for (let k = 0; k < 9; k++) { sg.fillStyle = k % 2 ? '#f1ebe0' : '#c63c3a'; sg.fillRect(k * 32, 0, 32, 32); }
+  const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+  const sail = new THREE.PlaneGeometry(52, 38, 12, 8), sp = sail.attributes.position;
+  for (let k = 0; k < sp.count; k++) { const x = sp.getX(k) / 26, y = (sp.getY(k) + 19) / 38; sp.setZ(k, (1 - x * x) * (.35 + .65 * Math.sin(Math.PI * Math.min(1, y * 1.1))) * 7); }   // bellied forward, flatter at the yard
+  sail.computeVertexNormals(); sail.translate(0, -19, 0);
+  const sm = new THREE.Mesh(sail, dragonize(new THREE.MeshLambertMaterial({ map: st, side: THREE.DoubleSide }))); sm.position.set(0, 55, 4.2); g.add(sm);
+  // shields along both gunwales
+  const SH = [[.78, .2, .2], [.2, .34, .62], [.3, .5, .3], [.85, .7, .2], [.9, .88, .84], [.62, .18, .16], [.18, .3, .5]], shG = new THREE.CylinderGeometry(3.4, 3.4, .7, 12).rotateZ(Math.PI / 2), boss = new THREE.SphereGeometry(1, 6, 4).scale(.6, 1, 1);
+  const oars = [];
+  for (const side of [1, -1]) for (let k = 0; k < 6; k++) {
+    const u = -.5 + k * .2, [x, y, z] = hp(u, side > 0 ? 0 : 1), sh = new THREE.Mesh(shG, mat(SH[(k * 3 + (side > 0 ? 0 : 2)) % SH.length])); sh.position.set(x + side * 1, y - 1.6, z); g.add(sh);
+    const bs = new THREE.Mesh(boss, iron); bs.position.set(x + side * 1.6, y - 1.6, z); g.add(bs);
+    if (k < 5) {   // an oar between each pair of shields, out of a hole beneath them
+      const [ox, oy, oz] = hp(u + .1, side > 0 ? 0 : 1), pv = new THREE.Group(); pv.position.set(ox, oy - 3.6, oz); pv.rotation.order = 'YZX';
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.45, .45, 40, 5).rotateZ(Math.PI / 2).translate(16, 0, 0), wood), blade = new THREE.Mesh(new THREE.BoxGeometry(8, .5, 2.6).translate(38, 0, 0), wood);
+      pv.add(shaft, blade); g.add(pv); oars.push({ pv, side, base: side > 0 ? 0 : Math.PI });
+    }
+  }
+  // a few ropes from the masthead to bow and stern and to the sides
+  const rope = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([[0, 63, 2], [0, 22, 52], [0, 63, 2], [0, 22, -51], [0, 63, 2], [B * .9, 8, -6], [0, 63, 2], [-B * .9, 8, -6]].map(p => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: C3(.22, .18, .14) }));
+  g.add(rope);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o === hull; } }); g.visible = false; scene.add(g);
+  return { g, oars, x: 0, z: 0, a: 0, v: 0, tgt: 1, turning: false, ph: 0, t: 0, need: true, at: -1e9, path: null, placed: false };
+})();
+// the longest straight run of open, deep water along the long axis of a lake, with room to turn at both ends
+function shipPath() {
+  const deep = (x, z) => ground(x, z).y < WATER - 2.5;
+  let best = null;
+  LAKES.forEach((l, li) => {
+    const major = l.rx >= l.rz, Rl = major ? l.rx : l.rz, r = major ? l.rz : l.rx, at = (t, o) => major ? [l.x + t, l.z + o] : [l.x + o, l.z + t];
+    for (const off of [0, -.22, .22, -.42, .42]) {
+      const n = 64, step = Rl * 2.2 / n; let run = 0, from = 0, top = null;
+      for (let k = 0; k <= n + 1; k++) {
+        const t = -Rl * 1.1 + k * step, o = off * r, ok = k <= n && [-16, 0, 16].every(w => deep(...at(t, o + w)));
+        if (ok) { if (!run) from = t; run++; } else { if (run && (!top || run > top[2])) top = [from, t - step, run]; run = 0; }
+      }
+      if (!top) continue;
+      let [t0, t1] = top; t0 += 50; t1 -= 50;
+      const room = t => { for (let q = 0; q < 12; q++) { const an = q / 12 * Math.PI * 2; if (!deep(...at(t + Math.cos(an) * 46, off * r + Math.sin(an) * 46))) return false; } return true; };
+      while (t1 - t0 > 220 && !room(t0)) t0 += step; while (t1 - t0 > 220 && !room(t1)) t1 -= step;
+      const len = t1 - t0, score = len * (li === 0 ? 1.3 : 1) - Math.abs(off) * 80;
+      if (len > 220 && (!best || score > best.score)) best = { score, a: at(t0, off * r), b: at(t1, off * r) };
+    }
+  });
+  return best;
+}
+function stepShip(dt, now) {
+  const S = ship, g = S.g;
+  if (S.need && now - S.at > 1500) { S.need = false; S.at = now; S.path = shipPath();
+    if (S.path && !S.placed) { const [ax, az] = S.path.a, [bx, bz] = S.path.b; S.x = (ax + bx) / 2; S.z = (az + bz) / 2; S.a = Math.atan2(bz - az, bx - ax); S.v = 14; S.placed = true; } }
+  g.visible = !!S.path; if (!S.path) return;
+  const [tx, tz] = S.tgt ? S.path.b : S.path.a, dist = Math.hypot(tx - S.x, tz - S.z), d = angDiff(Math.atan2(tz - S.z, tx - S.x), S.a);
+  if (S.turning) { S.a += Math.sign(d) * Math.min(Math.abs(d), dt * .45); S.v += (2 - S.v) * Math.min(1, dt); if (Math.abs(d) < .01) S.turning = false; }   // brings her round, almost on the spot
+  else { S.a += Math.sign(d) * Math.min(Math.abs(d), dt * .25); S.v += (Math.max(3, 16 * sst(0, 70, dist)) - S.v) * Math.min(1, dt * .8); if (dist < 5) { S.tgt ^= 1; S.turning = true; } }
+  S.x += Math.cos(S.a) * S.v * dt; S.z += Math.sin(S.a) * S.v * dt; S.t += dt; S.ph += dt * (1.1 + S.v * .05);
+  g.position.set(S.x, WATER + 1 + Math.sin(S.t * 1.3) * .35, S.z); g.rotation.set(Math.sin(S.t * .9) * .015, Math.PI / 2 - S.a, Math.sin(S.t * 1.1 + 1) * .025, 'YXZ');   // rides a gentle swell
+  const turnS = S.turning ? Math.sign(d) : 0;
+  for (const o of S.oars) { const ph = S.ph * 2.2 + (turnS && o.side === turnS ? Math.PI : 0), sw = Math.sin(ph) * .32, pull = Math.cos(ph); o.pv.rotation.y = o.base + o.side * sw; o.pv.rotation.z = -.42 - .07 * pull; }
+}
+
 /* ================= camera: tilt from straight down, and yaw ================= */
 const VIEWS = { top: [0, 0], oblique: [28, 0], iso: [55, 45] };
 const view = { x: 140, z: 120, zoom: .85, tilt: 55, yaw: 45 }; const want = { tilt: 55, yaw: 45, zoom: .85 };
@@ -792,9 +883,9 @@ function frame(now) {
     const e = ease(c.o), ax = mix(A, OPEN_W / 2 + 30, e), az = mix(A, c.Ho / 2 + 30, e); if (Math.abs(ax - c.ax) > .5 || Math.abs(az - c.az) > .5 || c.o === on && (c.ax !== ax || c.az !== az)) { touch(c); c.ax = ax; c.az = az; touch(c); dirty = true; }
     if (c.x !== c.px || c.z !== c.pz) { touch(c); dirty = true; } }
   if (recentre(false)) { dirty = true; plantCells.clear(); }
-  if (dirty && now > rebuildAt) { const r = dirtyRect; shapeTerrain(r); dirtyRect = null; buildCastles(); placePlants(r); dirty = false; rebuildAt = now + (drag || settling ? 30 : 0); }
+  if (dirty && now > rebuildAt) { const r = dirtyRect; shapeTerrain(r); dirtyRect = null; buildCastles(); placePlants(r); dirty = false; ship.need = true; rebuildAt = now + (drag || settling ? 30 : 0); }
   else if (Math.hypot(view.x - plantsAt.x, view.z - plantsAt.z) > 350 || view.zoom < plantsAt.zoom * .8) placePlants(null);
-  placeSheets(); stepSheep(dt); stepDragon(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
+  placeSheets(); stepSheep(dt); stepShip(dt, now); stepDragon(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
   requestAnimationFrame(frame);
 }
 /* ================= store: add, change, delete, move: the shared database ================= */
@@ -902,5 +993,5 @@ ui.init();
 
 recentre(true);
 requestAnimationFrame(frame);
-window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; }, DR, U, sheep, addCastle, removeCastle, goTo };
+window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; }, DR, U, sheep, ship, addCastle, removeCastle, goTo };
 </script>

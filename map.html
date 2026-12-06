@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ממלכת הלינקים · מפה</title><link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Noto+Rashi+Hebrew:wght@500;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-latin-400-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-hebrew-400-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
+@font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-latin-600-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-hebrew-600-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
+:root{--ink:#3a2414;--soft:#7a5a3a;--paper:#efe0bc;--red:#a8321e;--map:"Pirata One","Noto Rashi Hebrew",serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#d9c79c;color:var(--ink);font:400 16px/1.4 Assistant,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#c.pan{cursor:grabbing}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden;direction:ltr}
+.tag{position:absolute;left:0;top:0;will-change:transform}
+.tile{position:absolute;translate:-50% -50%;width:70px;height:70px;background:#f3e6c4;padding:5px;border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:2px;box-shadow:3px 5px 8px rgba(60,40,10,.3)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.35) contrast(.95)}
+.tile::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:var(--stick,0px);background:rgba(40,35,20,.55)}
+.name{position:absolute;translate:-50% 0;width:150px;text-align:center;font:500 17px/1.05 var(--map);letter-spacing:.01em;color:var(--ink);text-shadow:0 0 3px #ecdcb4,0 0 6px #ecdcb4,0 0 10px rgba(236,220,180,.8)}
+.name::first-letter{color:var(--red);font-size:1.25em}
+#panel{position:fixed;top:14px;right:14px;background:var(--paper);padding:12px 16px 14px;width:220px;display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:3px;box-shadow:0 4px 14px rgba(60,40,10,.25)}
+#panel h1{margin:0;font:400 24px/1 var(--map);color:var(--ink)}#panel h1::first-letter{color:var(--red)}
+#panel .row{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14.5px}
+#panel .lbl{font-size:12.5px;color:var(--soft);width:100%}
+#panel button{color:var(--soft)}#panel button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:4px}#panel button:hover{color:var(--ink)}
+#help{position:fixed;left:0;right:0;bottom:22px;width:max-content;max-width:90vw;margin:0 auto;background:var(--paper);border:1px solid var(--ink);padding:5px 14px;font-size:15px;pointer-events:none;transition:opacity 1.5s}
+.go #help{opacity:0}
+#err{position:fixed;inset:0;display:none;place-items:center;background:var(--paper);padding:30px;text-align:center}
+</style>
+<canvas id="c" aria-label="ממלכת הלינקים"></canvas>
+<div id="tags"></div>
+<div id="panel">
+  <h1>ממלכת הלינקים</h1>
+  <div class="row" id="views"><span class="lbl">מבט</span>
+    <button data-v="top" aria-pressed="false">מלמעלה</button>
+    <button data-v="oblique" aria-pressed="true">בזווית</button>
+    <button data-v="iso" aria-pressed="false">איזומטרי</button></div>
+  <div class="row" id="cardmode"><span class="lbl">הלינק</span>
+    <button data-m="flat" aria-pressed="true">שוכב בחצר</button>
+    <button data-m="float" aria-pressed="false">מרחף מעל</button></div>
+  <div class="row"><span class="lbl">שמש</span><button id="sun" aria-pressed="false">נמוכה, צללים ארוכים</button></div>
+</div>
+<p id="help">גרירה מזיזה את המפה · גרירת טירה מזיזה אותה · טירות קרובות נעשות טירה אחת</p>
+<div id="err"></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ================= the links (same cards as the sea) ================= */
+const CARDS = [
+  { title: 'to boldly go · טריטוריות', img: 'cards/2dc146d2ba9c.jpg', x: -330, z: -90 },
+  { title: 'אין "לזרוק"', img: 'cards/1646775781df.jpg', x: -60, z: -170 },
+  { title: 'Cup Shadow', img: 'cards/fbed93c10a59.jpg', x: -210, z: 150 },
+  { title: 'מצגת', img: 'cards/57d7fff984fb.jpg', x: 420, z: -80 },
+  { title: 'neal.fun', img: 'cards/42df4bdc1882.jpg', x: 770, z: 30 },
+  { title: 'three.js examples', img: 'cards/6b01d7998c85.jpg', x: 560, z: 520 },
+  { title: 'Bruno Simon', img: 'cards/ade32ea25270.png', x: -820, z: 470 },
+];
+const LAKES = [{ x: 150, z: 470, rx: 380, rz: 240 }, { x: -940, z: -400, rx: 340, rz: 250 }, { x: 1180, z: -330, rx: 270, rz: 360 }, { x: -1380, z: 420, rx: 300, rz: 230 }];
+
+/* ================= small helpers ================= */
+const lin = c => Math.pow(c, 2.2);
+const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const PERM = new Float32Array(512 * 512); for (let i = 0; i < PERM.length; i++) PERM[i] = rnd();
+const hc = (i, j, s) => PERM[(((i + s * 17) & 511) << 9) | ((j + s * 29) & 511)];
+function vn(x, z) { const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz), g = (a, b) => PERM[((a & 511) << 9) | (b & 511)]; const A = g(xi, zi), B = g(xi + 1, zi), C = g(xi, zi + 1), D = g(xi + 1, zi + 1); return A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v; }
+const fbm = (x, z) => .55 * vn(x, z) + .3 * vn(x * 2.03 + 17, z * 2.03 + 9) + .15 * vn(x * 4.1 + 3, z * 4.1 + 41);
+
+/* ================= land: each card raises a hill, neighbours melt; in a lake the hill is an island ================= */
+const A = 70, W = A + 6, OUT = W + 6, HALF = 104, K = 55, SLOPE = 175, HH = 84, LINK = 330, WATER = -6, MERGE = 214;
+function field(x, z) { let w = 0; for (const c of CARDS) { const qx = Math.abs(x - c.x) - HALF + 30, qz = Math.abs(z - c.z) - HALF + 30; const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 30; w += Math.exp(-Math.max(d, -40) / K); } return -K * Math.log(w + 1e-9); }
+function lakeMask(x, z) { let m = 0; for (const l of LAKES) { const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) + (fbm(x / 210, z / 210) - .5) * .45; m = Math.max(m, sst(1.08, .70, d)); } return m; }
+function ground(x, z) {
+  const D = field(x, z), lm = lakeMask(x, z), wob = (fbm(x / 160 + 5, z / 160) - .5) * 40;
+  const hill = HH * sst(SLOPE * (1 - .55 * lm), 0, D + wob * sst(-10, 60, D) * (1 - .6 * lm));
+  const base = (fbm(x / 340, z / 340) - .5) * 10 + 6 - 42 * lm;
+  return { y: hill + base * (1 - hill / HH), D, hf: hill / HH, lm };
+}
+
+/* ================= renderer ================= */
+const cv = document.getElementById('c');
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'הדפדפן לא מצליח לצייר תלת־ממד כאן.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin(.88), lin(.80), lin(.60));
+const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3; scene.add(sun, sun.target);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
+const U = { t: { value: 0 } };
+
+/* the sea's four tiling noises, smooth to fine (same recipe) */
+function noiseTex() {
+  const NS = 512; let sd = 11; const r = () => (sd = Math.imul(sd ^ sd >>> 15, 1 | sd), sd ^= sd + Math.imul(sd ^ sd >>> 7, 61 | sd), ((sd ^ sd >>> 14) >>> 0) / 4294967296), out = new Uint8Array(NS * NS * 4);
+  [[5, 5], [5, 5], [5, 5], [48, 4]].forEach(([base, oct], ch) => { const a = new Float32Array(NS * NS); let amp = 1;
+    for (let o = 0, n = base; o < oct; o++, n *= 2, amp *= .5) { const g = Float32Array.from({ length: n * n }, r); for (let y = 0; y < NS; y++) { const fy = y / NS * n, y0 = fy | 0, ty = fy - y0, v = ty * ty * (3 - 2 * ty), r0 = (y0 % n) * n, r1 = ((y0 + 1) % n) * n; for (let x = 0; x < NS; x++) { const fx = x / NS * n, x0 = fx | 0, tx = fx - x0, u = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % n, A = g[r0 + x0 % n], B = g[r0 + x1], C = g[r1 + x0 % n], D = g[r1 + x1]; a[y * NS + x] += amp * (A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v); } } }
+    let lo = 1e9, hi = -1e9; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } for (let i = 0; i < a.length; i++) out[i * 4 + ch] = (a[i] - lo) / (hi - lo) * 255; });
+  const t = new THREE.DataTexture(out, NS, NS, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+const NOISE = noiseTex();
+const GL_COMMON = `
+uniform sampler2D uNoise; uniform float uT; varying vec3 vW; varying vec3 vWN;
+vec4 nz(vec2 p, float s) { return texture2D(uNoise, p / s); }
+float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float sat1(float x) { return clamp(x, 0., 1.); }
+`;
+function inject(mat, vtxExtraDecl, vtxExtra, fragDecl, fragReplace) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;' + vtxExtraDecl)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);' + vtxExtra);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GL_COMMON + fragDecl);
+    for (const [a, b] of fragReplace) sh.fragmentShader = sh.fragmentShader.replace(a, b);
+  };
+}
+
+/* ================= the painted ground (learned from the sea) ================= */
+const TERRAIN_FRAG = `
+varying vec3 vLand;
+float cells(vec2 p, float t) { vec2 i = floor(p), f = p - i; float a = 9., b = 9.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), h = h22(i + g); h = .5 + .38 * sin(t + 6.283 * h); float d = length(g + h - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return b - a; }
+vec3 groundColor() {
+  vec2 p = vW.xz; float D = vLand.x, hf = vLand.y, h = vLand.z - (${WATER}.);
+  vec4 n1 = nz(p, 1500.), n3 = nz(p, 170.), gr = nz(p, 96.), fi = nz(p, 37.);
+  float blot = n1.x * .6 + n3.y * .4, slope = 1. - normalize(vWN).y, edge = (n3.x - .5) * 5. + (gr.x - .5) * 3.5;
+  vec3 ink = vec3(.25, .16, .09), red = vec3(.68, .20, .12);
+  /* water: the blue of the old maps, with pale combed waves */
+  float dep = -h;
+  vec3 c = mix(vec3(.34, .48, .66), vec3(.17, .28, .52), smoothstep(1., 20., dep)); c *= .92 + .14 * blot;
+  float wv = p.y / 11. + sin(p.x / 15. + n3.x * 6.) * .8 + (n1.y - .5) * 5. + sin(uT * .35) * .08;
+  float wf = abs(fract(wv) - .5), wd = fract(p.x / 70. + h21(vec2(floor(wv), 1.))); float wl = smoothstep(.40, .455, wf) * smoothstep(0., .12, wd) * smoothstep(.72, .55, wd);
+  c = mix(c, vec3(.62, .72, .84), wl * .45 * smoothstep(1.5, 6., dep));
+  /* parchment */
+  vec3 parch = mix(vec3(.94, .87, .69), vec3(.88, .78, .57), n1.y * .7 + n3.y * .3); parch *= .96 + .08 * gr.z;
+  float wash = smoothstep(.38, .66, n1.z * .7 + n3.z * .3);                                             /* a faded green wash, uneven like watercolour */
+  vec3 g = mix(parch, mix(vec3(.76, .77, .53), vec3(.68, .70, .47), fi.y), wash * .6);
+  g = mix(g, g * vec3(.93, .9, .82), smoothstep(.6, .75, fi.x * .6 + gr.y * .4) * .5);
+  /* hills: ochre slopes, ink hachures, a contour at the foot */
+  float sl = smoothstep(.015, .09, slope + (fi.x - .5) * .03); g = mix(g, mix(vec3(.84, .74, .52), vec3(.76, .68, .46), n3.y), sl * .55);
+  g = mix(g, ink, (1. - smoothstep(.0, .02, abs(hf - .5 - (n3.x - .5) * .12) - .003)) * .32 * (1. - smoothstep(.3, .4, slope)));   /* a fainter second contour half way up */
+  float rocky = smoothstep(.22, .32, slope + (gr.z - .5) * .14); g = mix(g, mix(vec3(.80, .74, .62), vec3(.66, .60, .50), fi.z), rocky * .8);
+  g = mix(g, ink, (1. - smoothstep(.0, .022, abs(hf - .045) - .004)) * .75 * (1. - smoothstep(.2, .6, hf)));
+  /* tilled ochre fields with rows, and stippled earth */
+  float ev = n3.z * .55 + fi.z * .25 + n1.w * .3, e = smoothstep(.70, .725, ev) * (1. - hf);
+  vec3 soil = mix(vec3(.80, .64, .42), vec3(.72, .56, .37), gr.y); soil = mix(soil, soil * .86, step(.6, fract(dot(p, vec2(.7, .7)) / 5.)) * .5);
+  g = mix(g, soil, e); g = mix(g, ink, (1. - smoothstep(0., .006, abs(ev - .703))) * (1. - hf) * .8);
+  vec2 sc = floor(p / 5.), sh = h22(sc + 4.); float dot1 = (1. - smoothstep(.35, .75, length(p - (sc + .2 + .6 * sh) * 5.))) * step(.93, sh.y) * smoothstep(.5, .62, n3.w);
+  g = mix(g, ink, dot1 * .55);
+  /* little ink grass marks and vermilion flowers */
+  vec2 tc = vec2(16., 11.), ti = floor(p / tc), th = h22(ti + 3.), tf = p - (ti + .25 + .5 * th) * tc;
+  float tuft = (1. - smoothstep(.35, .8, abs(abs(tf.x) - tf.y * .45 - .2))) * (1. - smoothstep(0., 3.5, tf.y)) * step(0., tf.y) * step(.80, th.y) * (1. - e) * (1. - rocky);
+  g = mix(g, ink * 1.4, tuft * .6);
+  vec2 fc = floor(p / 9.), fh = h22(fc + 21.); float fl = (1. - smoothstep(.5, .9, length(p - (fc + .2 + .6 * fh) * 9.))) * step(.93, fh.y) * smoothstep(.55, .66, n3.y) * (1. - e);
+  g = mix(g, fh.x < .6 ? red : vec3(.30, .38, .60), fl * .85);
+  /* the trodden yard round the castles */
+  float cl = smoothstep(-6., -26., D + (n3.x - .5) * 24.); g = mix(g, mix(vec3(.90, .83, .66), vec3(.84, .76, .58), gr.y), cl * .9);
+  /* shore: ochre sand, then the double ink line the scribes drew round water */
+  float line = h + edge * .12, onland = smoothstep(-.35, .35, line);
+  vec3 sand = mix(vec3(.92, .83, .60), vec3(.86, .74, .52), n3.y); vec3 ld = mix(sand, g, smoothstep(.5, 3.5, h + edge * .2));
+  c = mix(c, ld, onland);
+  c = mix(c, ink, (1. - smoothstep(.2, .6, abs(line))) * .9);
+  c = mix(c, ink * 1.3, (1. - smoothstep(.15, .45, abs(line + 2.8))) * .55 * (1. - onland));
+  return c;
+}`;
+const SIZE = 4400, N = 380;
+const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); tgeo.rotateX(-Math.PI / 2); tgeo.deleteAttribute('uv');
+const VC = tgeo.attributes.position.count; tgeo.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(VC * 3), 3));
+const tmat = new THREE.MeshLambertMaterial();
+inject(tmat, 'attribute vec3 aLand; varying vec3 vLand;', 'vLand = aLand;', TERRAIN_FRAG, [['vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( pow(groundColor(), vec3(2.2)), opacity );']]);
+const terrain = new THREE.Mesh(tgeo, tmat); terrain.receiveShadow = terrain.castShadow = true; scene.add(terrain);
+function shapeTerrain() {
+  const p = tgeo.attributes.position, L = tgeo.attributes.aLand;
+  for (let i = 0; i < VC; i++) { const x = p.getX(i), z = p.getZ(i), G = ground(x, z); p.setY(i, Math.max(G.y, WATER)); L.setXYZ(i, G.D, G.hf, G.y); }
+  p.needsUpdate = L.needsUpdate = true; tgeo.computeVertexNormals();
+}
+
+/* ================= castles: gray stone with courses of blocks ================= */
+const CASTLE_FRAG = `varying vec3 vColor2;`;
+const castleMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fragment>
+  { vec3 n = normalize(vWN); float vert = 1. - abs(n.y); vec3 vc = vColor.rgb; float chroma = max(vc.r, max(vc.g, vc.b)) - min(vc.r, min(vc.g, vc.b));
+    float stone = 1. - smoothstep(.015, .05, chroma), roof = smoothstep(.05, .1, chroma) * step(.2, n.y) * step(n.y, .985);
+    float u = abs(n.x) > abs(n.z) ? vW.z : vW.x; float row = floor(vW.y / 5.); float uu = u / 9. + .5 * mod(row, 2.);
+    float fy = fract(vW.y / 5.), fx = fract(uu), mortar = max(1. - smoothstep(0., .14, fy), 1. - smoothstep(0., .07, min(fx, 1. - fx)));
+    vec3 s = diffuseColor.rgb * (.88 + .22 * h21(vec2(floor(uu), row) + 3.)); s = mix(s, s * .62, mortar * vert * .85);
+    vec4 nn = nz(vW.xz + vW.y * .7, 60.); s *= .92 + .16 * nn.x;                                    /* weathering */
+    float foot = 1. - smoothstep(0., 16., vW.y - ${HH}.); s = mix(s, s * vec3(.62, .70, .55), foot * vert * .55);   /* damp moss at the foot */
+    s = mix(s, s * 1.15, (1. - vert) * .5);                                                         /* sunlit wall-walks */
+    diffuseColor.rgb = mix(diffuseColor.rgb, s * vec3(1.12, 1.02, .80), stone);
+    float sh = fract(vW.y / 3.2 + .5 * step(.5, fract(u / 7.))); vec3 r = diffuseColor.rgb * (.9 + .2 * h21(floor(vec2(u / 3.5, vW.y / 3.2))));
+    r = mix(r, r * .7, (1. - smoothstep(0., .22, sh)) * .9); diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); }`]]);
+const C = { stone: [.70, .70, .69], stone2: [.60, .60, .60], top: [.78, .78, .77], dark: [.30, .30, .32], wood: [.50, .36, .25], flag: [.74, .20, .13] };
+const ROOFS = [[.74, .24, .15], [.26, .37, .62], [.80, .58, .26], [.62, .20, .16], [.30, .42, .58]];
+function part(geo, color, x, y, z, ry = 0) {
+  geo = geo.index ? geo.toNonIndexed() : geo; if (geo.attributes.uv) geo.deleteAttribute('uv'); if (ry) geo.rotateY(ry); geo.translate(x, y, z);
+  const n = geo.attributes.position.count, a = new Float32Array(n * 3), l = color.map(lin); for (let i = 0; i < n; i++) a.set(l, i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
+const box = (w, h, d, x, y, z, c, ry) => part(new THREE.BoxGeometry(w, h, d), c, x, y + h / 2, z, ry);
+const cyl = (r, h, x, y, z, c, s = 14) => part(new THREE.CylinderGeometry(r, r * 1.05, h, s), c, x, y + h / 2, z);
+const cone = (r, h, x, y, z, c, s = 14) => part(new THREE.ConeGeometry(r, h, s), c, x, y + h / 2, z, s === 4 ? Math.PI / 4 : 0);
+function merlonsLine(out, x0, z0, x1, z1, y, c = C.top) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.floor(L / 11)), ry = -Math.atan2(z1 - z0, x1 - x0); for (let i = 0; i < n; i++) { const t = (i + .5) / n; out.push(box(6, 7, 4, mix(x0, x1, t), y, mix(z0, z1, t), c, ry)); } }
+function merlonsRing(out, x, y, z, r) { const n = Math.round(r * .5); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(box(5, 7, 4, x + Math.cos(a) * (r - 2), y, z + Math.sin(a) * (r - 2), C.top, -a + Math.PI / 2)); } }
+function towerRaw(out, x, y, z, r, h, st) {
+  out.push(cyl(r, h, x, y, z, C.stone2), cyl(r + 2.5, 3.5, x, y + h - 3.5, z, C.stone));
+  if (st.roofed) { out.push(cone(r + 4.5, r * 1.9, x, y + h, z, st.roof)); if (st.flagTop && r > 15) out.push(box(1.2, 10, 1.2, x, y + h + r * 1.9 - 2, z, C.dark), box(9, 5, .8, x + 5, y + h + r * 1.9 + 4, z, C.flag)); }
+  else { merlonsRing(out, x, y + h, z, r + 2.5); out.push(cyl(r - 1, 1, x, y + h - 1, z, C.top)); }
+  for (const a of [.6, 2.4, 4.2]) out.push(box(2.6, 7, 1, x + Math.cos(a) * r * .98, y + h * .55, z + Math.sin(a) * r * .98, C.dark, -a + Math.PI / 2));
+}
+function keep(out, x, y, z, st) {
+  const kh = st.kh; out.push(box(48, kh, 48, x, y, z, C.stone2), box(53, 3.5, 53, x, y + kh - 3.5, z, C.stone));
+  for (const [dx, dz, ry] of [[0, 24.2, 0], [24.2, 0, Math.PI / 2], [0, -24.2, 0], [-24.2, 0, Math.PI / 2]]) for (const yy of [.4, .68]) out.push(box(4, 8, 1, x + dx, y + kh * yy, z + dz, C.dark, ry));
+  let top = y + kh;
+  if (st.keepRoof) { out.push(cone(39, 34, x, top, z, st.roof, 4)); top += 30; }
+  else { merlonsLine(out, x - 24, z - 26, x + 24, z - 26, top); merlonsLine(out, x - 24, z + 26, x + 24, z + 26, top); merlonsLine(out, x - 26, z - 24, x - 26, z + 24, top); merlonsLine(out, x + 26, z - 24, x + 26, z + 24, top); out.push(box(44, 1, 44, x, top - 1, z, C.top)); }
+  out.push(box(1.5, 24, 1.5, x, top, z, C.dark), box(16, 9, 1, x + 8.5, top + 14, z, C.flag));
+}
+function style(k) {
+  seed = 1000 + k * 7919; for (let i = 0; i < 5; i++) rnd();
+  return { roof: ROOFS[Math.floor(rnd() * ROOFS.length)], roofed: rnd() < .75, keepCorner: Math.floor(rnd() * 4), keepRoof: rnd() < .55, kh: 70 + rnd() * 18, houses: 1 + Math.floor(rnd() * 3), th: 48 + rnd() * 10, flagTop: rnd() < .5 };
+}
+const STYLES = CARDS.map((_, k) => style(k));
+const SIGNS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+/* A cluster of castles that stand close is one castle: the outline of their yards (plus a neck between each close pair)
+   is walked on a 4-unit grid; every straight run becomes a wall, every corner a tower. */
+const CELL = 4, sn = v => Math.round(v / CELL) * CELL;
+function buildCluster(ms, prs, out) {
+  const sq = ms.map(k => ({ k, x: sn(CARDS[k].x), z: sn(CARDS[k].z), st: STYLES[k] }));
+  const rects = sq.map(s => [s.x - OUT, s.z - OUT, s.x + OUT, s.z + OUT]);
+  for (const [i, j] of prs) { const a = CARDS[i], b = CARDS[j]; rects.push([sn(Math.min(a.x, b.x)) - 40, sn(Math.min(a.z, b.z)) - 40, sn(Math.max(a.x, b.x)) + 40, sn(Math.max(a.z, b.z)) + 40]); }
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const r of rects) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); }
+  x0 -= 8; z0 -= 8; x1 += 8; z1 += 8; const cols = Math.round((x1 - x0) / CELL), rows = Math.round((z1 - z0) / CELL), grid = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const cx = x0 + (i + .5) * CELL, cz = z0 + (j + .5) * CELL; for (const r of rects) if (cx > r[0] && cx < r[2] && cz > r[1] && cz < r[3]) { grid[j * cols + i] = 1; break; } }
+  const F = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows ? grid[j * cols + i] : 0;
+  const Fw = (x, z) => F(Math.floor((x - x0) / CELL), Math.floor((z - z0) / CELL));
+  const nearest = (x, z) => { let b = sq[0], bd = 1e9; for (const s of sq) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b.st; };
+  const runs = [], corners = new Map(), H = 30, Y = HH, placed = [], mids = [];
+  const tower = (o, x, y, z, r, ...rest) => { if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < r + pr + 22)) return; placed.push([x, z, r]); towerRaw(o, x, y, z, r, ...rest); };
+  for (let j = 0; j <= rows; j++) { let cur = 0, s0 = 0; for (let i = 0; i <= cols; i++) { const e = i < cols && F(i, j - 1) !== F(i, j) ? (F(i, j) ? 1 : -1) : 0; if (e !== cur) { if (cur) runs.push({ hz: 1, a: x0 + s0 * CELL, b: x0 + i * CELL, at: z0 + j * CELL, inw: cur }); cur = e; s0 = i; } } }
+  for (let i = 0; i <= cols; i++) { let cur = 0, s0 = 0; for (let j = 0; j <= rows; j++) { const e = j < rows && F(i - 1, j) !== F(i, j) ? (F(i, j) ? 1 : -1) : 0; if (e !== cur) { if (cur) runs.push({ hz: 0, a: z0 + s0 * CELL, b: z0 + j * CELL, at: x0 + i * CELL, inw: cur }); cur = e; s0 = j; } } }
+  for (const r of runs) {
+    const L = r.b - r.a, m = (r.a + r.b) / 2, line = r.at + r.inw * 6, edgeL = r.at + r.inw * 1.5;
+    if (r.hz) { out.push(box(L + 12, H + 16, 12, m, Y - 16, line, C.stone), box(L, 1, 8, m, Y + H, line + r.inw * 1, C.top)); merlonsLine(out, r.a + 4, edgeL, r.b - 4, edgeL, Y + H); }
+    else { out.push(box(12, H + 16, L + 12, line, Y - 16, m, C.stone), box(8, 1, L, line + r.inw * 1, Y + H, m, C.top)); merlonsLine(out, edgeL, r.a + 4, edgeL, r.b - 4, Y + H); }
+    for (const v of [r.a, r.b]) { const key = r.hz ? v + ',' + r.at : r.at + ',' + v; corners.set(key, r.hz ? [v, r.at] : [r.at, v]); }
+    if (L > 230) { const n = Math.floor(L / 190); for (let t = 1; t <= n; t++) { const v = r.a + L * t / (n + 1); mids.push([r.hz ? v : line, r.hz ? line : v]); } }
+  }
+  const conv = [], cornerPts = [], cs = [...corners.values()].map(([px, pz]) => { const gi = Math.round((px - x0) / CELL), gj = Math.round((pz - z0) / CELL), q = [F(gi - 1, gj - 1), F(gi, gj - 1), F(gi - 1, gj), F(gi, gj)]; return { px, pz, q, cnt: q[0] + q[1] + q[2] + q[3] }; });
+  for (const { px, pz, q, cnt } of cs) if (cnt === 1 || cnt === 2) {           // outer corners first: keep or a big tower
+    const f = q.indexOf(1), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1, cx = px + sx * 6, cz = pz + sz * 6; conv.push([cx, cz]); cornerPts.push([px, pz]);
+    const ks = sq.find(s => { const [kx, kz] = SIGNS[s.st.keepCorner]; return Math.abs(s.x + kx * OUT - px) < 5 && Math.abs(s.z + kz * OUT - pz) < 5; });
+    if (ks) { placed.push([cx, cz, 30]); keep(out, cx, Y, cz, ks.st); } else tower(out, cx, Y, cz, 17, nearest(cx, cz).th, nearest(cx, cz)); }
+  for (const { px, pz, q, cnt } of cs) if (cnt === 3) { const f = q.indexOf(0), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1; tower(out, px - sx * 6, Y, pz - sz * 6, 12, 40, nearest(px, pz)); cornerPts.push([px, pz]); }
+  for (const [x, z] of mids) tower(out, x, Y, z, 14, 42, nearest(x, z));
+  const clear = (x, z, d) => cornerPts.every(([px, pz]) => Math.hypot(px - x, pz - z) > d);
+  for (const s of sq) {
+    const gz = s.z + OUT; if (Fw(s.x, gz - 2) && !Fw(s.x, gz + 2) && clear(s.x, gz, 44)) {      // gatehouse on the front
+      tower(out, s.x - 22, Y, gz - 4, 11, 42, s.st); tower(out, s.x + 22, Y, gz - 4, 11, 42, s.st);
+      out.push(box(34, 10, 15, s.x, Y + H - 9, gz - 6, C.stone), box(22, H - 9, 1.5, s.x, Y, gz + .8, C.wood), box(24, 2, 2, s.x, Y + H - 10, gz + 1, C.dark)); }
+    for (let i = 0; i < s.st.houses; i++) { const hx = s.x - W + 34 + i * 34, bz = s.z - OUT;    // little houses inside the back wall
+      if (Fw(hx, bz + 2) && !Fw(hx, bz - 2) && clear(hx, bz, 40)) { out.push(box(26, 13, 16, hx, Y, bz + 21, C.stone2)); const r = part(new THREE.CylinderGeometry(11, 11, 28, 3), s.st.roof, 0, 0, 0); r.rotateZ(Math.PI / 2); r.translate(hx, Y + 17.5, bz + 21); out.push(r); } }
+    out.push(box(84, .5, 84, s.x, Y + .05, s.z, [.74, .70, .62]));                                 // flagstones under the card
+  }
+  return conv;
+}
+const castleMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); castleMesh.castShadow = castleMesh.receiveShadow = true; scene.add(castleMesh);
+function buildCastles() {
+  const n = CARDS.length, par = [...Array(n).keys()], f = i => par[i] === i ? i : (par[i] = f(par[i])), pairs = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.max(Math.abs(CARDS[i].x - CARDS[j].x), Math.abs(CARDS[i].z - CARDS[j].z)) < MERGE) { par[f(i)] = f(j); pairs.push([i, j]); }
+  const groups = new Map(); for (let i = 0; i < n; i++) { const r = f(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+  const out = [], cl = [];
+  for (const ms of groups.values()) cl.push({ ms, conv: buildCluster(ms, pairs.filter(([i]) => ms.includes(i)), out) });
+  // walls between castles that are near but not one
+  for (let a = 0; a < cl.length; a++) for (let b = a + 1; b < cl.length; b++) {
+    let near = 1e9; for (const i of cl[a].ms) for (const j of cl[b].ms) near = Math.min(near, Math.hypot(CARDS[i].x - CARDS[j].x, CARDS[i].z - CARDS[j].z)); if (near > LINK) continue;
+    let best = 1e9, P, Q; for (const p of cl[a].conv) for (const q of cl[b].conv) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < best) { best = d; P = p; Q = q; } }
+    if (!P || best > 270) continue;
+    const L = best, k = Math.max(1, Math.ceil(L / 10)), ry = -Math.atan2(Q[1] - P[1], Q[0] - P[0]);
+    for (let s = 0; s < k; s++) { const t = (s + .5) / k, x = mix(P[0], Q[0], t), z = mix(P[1], Q[1], t), y = Math.max(ground(x, z).y, WATER); out.push(box(L / k + .8, 44, 11, x, y - 18, z, C.stone, ry), box(L / k + .8, 1, 7, x, y + 26, z, C.top, ry), box(5, 7, 4, x, y + 26, z, C.top, ry)); }
+    if (L > 110) { const x = mix(P[0], Q[0], .5), z = mix(P[1], Q[1], .5); towerRaw(out, x, Math.max(ground(x, z).y, WATER) - 4, z, 13, 46, STYLES[cl[a].ms[0]]); }
+  }
+  castleMesh.geometry.dispose(); castleMesh.geometry = out.length ? mergeGeometries(out) : new THREE.BufferGeometry();
+}
+
+/* the card lying in the yard: a sheet of paper with its picture; the name below */
+CARDS.forEach(c => {
+  const can = document.createElement('canvas'); can.width = can.height = 256; const g = can.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(can); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const im = new Image(); im.onload = () => { const s = Math.min(im.width, im.height); g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 16, 16, 224, 224); tex.needsUpdate = true; }; im.src = c.img;
+  c.sheet = new THREE.Mesh(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex })); scene.add(c.sheet);
+  c.shade = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a3320, transparent: true, opacity: .22, depthWrite: false })); scene.add(c.shade);
+  c.tag = document.createElement('div'); c.tag.className = 'tag'; c.tag.innerHTML = `<div class="tile"><img alt=""></div><div class="name"></div>`; c.tag.querySelector('img').src = c.img; c.tag.querySelector('.name').textContent = c.title; document.getElementById('tags').append(c.tag);
+  c.tx = c.x; c.tz = c.z;
+});
+function placeSheets() { for (const c of CARDS) { c.sheet.position.set(c.x, HH + .9, c.z); c.shade.position.set(c.x + 2.5, HH + .7, c.z + 3); } }
+
+/* ================= plants and stones, sown like the sea's ================= */
+function lathe(prof, seg) { return new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
+const cypressG = lathe([[0, 0], [.32, .02], [.5, .12], [.48, .35], [.38, .6], [.22, .82], [.06, .97], [0, 1]], 7);
+const blob = (parts, det = 1) => mergeGeometries(parts.map(([x, y, z, r, sy = 1]) => { const g = new THREE.IcosahedronGeometry(r, det); g.scale(1, sy, 1); g.translate(x, y, z); g.deleteAttribute('uv'); return g; }));
+const crownG = blob([[-.22, .62, .02, .25], [.22, .64, -.04, .26], [0, .8, .02, .28], [.02, .66, .2, .22], [-.05, .64, -.2, .22]]);
+const trunkG = new THREE.CylinderGeometry(.035, .05, .66, 5).translate(0, .33, 0);
+const bushG = blob([[-.3, .3, 0, .34], [.3, .28, .1, .3], [0, .45, -.05, .36], [.05, .3, .3, .28]]);
+const stoneG = new THREE.IcosahedronGeometry(1, 0);
+const flowerG = blob([[-.5, .2, .1, .22], [.4, .2, -.3, .2], [.1, .2, .5, .21], [.6, .2, .5, .18], [-.2, .2, -.6, .2]], 0);
+const lilyG = new THREE.CylinderGeometry(1, 1, .3, 9);
+const reedG = mergeGeometries([[-.4, 0, 1.1], [.3, .2, 1.4], [0, -.4, 1.2], [.5, -.3, .9], [-.2, .4, 1.0]].map(([x, z, h]) => { const g = new THREE.ConeGeometry(.12, h, 4); g.translate(x, h / 2, z); g.deleteAttribute('uv'); return g; }));
+function inst(geo, cap, shadow = true, flat = true) { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ flatShading: flat }), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
+const PL = { cypress: inst(cypressG, 3000), crown: inst(crownG, 3000), trunk: inst(trunkG, 3000), bush: inst(bushG, 3000), stone: inst(stoneG, 2500), flower: inst(flowerG, 3000, false), lily: inst(lilyG, 1200, false), reed: inst(reedG, 1500) };
+const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
+const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
+function placePlants() {
+  for (const m of Object.values(PL)) m.count = 0;
+  const G = 23, X0 = -78, X1 = 78, Z0 = -60, Z1 = 60;
+  for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
+    const r1 = hc(i, j, 1), r2 = hc(i, j, 2), r3 = hc(i, j, 3), r4 = hc(i, j, 4), x = (i + .1 + .8 * r1) * G, z = (j + .3 + .4 * r2) * G;
+    const g = ground(x, z), y = g.y, steep = Math.abs(ground(x + 8, z).y - y) / 8 + Math.abs(ground(x, z + 8).y - y) / 8;
+    const clump = fbm(x / 420 + 3, z / 420 - 7), want = sst(.52, .72, clump) * .55, roll = r3, room = sst(28, 60, g.D), dry = sst(WATER + 2, WATER + 6, y);
+    if (roll < want && room * dry > .05) {
+      const s = room * dry * (.72 + .55 * r1), kind = r4 < .45 ? 0 : r4 < .78 ? 1 : 2, tint = hc(i, j, 5);
+      if (kind === 0) put(PL.cypress, x, y - 1, z, 7.5 * s, 56 * s, 7.5 * s, r2 * 6, mix(.34, .44, tint), mix(.42, .50, tint), mix(.24, .27, tint));
+      else if (kind === 1) { put(PL.trunk, x, y - 1, z, 36 * s, 46 * s, 36 * s, r2 * 6, .47, .37, .29); put(PL.crown, x, y - 1, z, 36 * s, 46 * s, 36 * s, r2 * 6, mix(.50, .60, tint), mix(.56, .62, tint), mix(.30, .33, tint)); }
+      else put(PL.bush, x, y - 1, z, 26 * s, 22 * s, 26 * s, r2 * 6, mix(.58, .68, tint), mix(.62, .66, tint), mix(.36, .38, tint));
+    } else if (roll > 1 - (.012 + .1 * sst(.15, .45, steep) + .05 * sst(.6, .75, fbm(x / 260 - 9, z / 260))) && g.D > 22 && y > WATER - 9) {
+      const s = (.45 + .7 * r1 * r1 * r1), lt = hc(i, j, 6);
+      put(PL.stone, x, y - 2, z, 12 * s, (6 + 6 * r2) * s, 9 * s, r2 * 6, mix(.86, .68, lt), mix(.80, .62, lt), mix(.68, .52, lt), (r4 - .5) * .5, (r1 - .5) * .5);
+    } else if (roll > .55 && roll < .55 + .25 && g.D > 30 && y > WATER + 3 && fbm(x / 200 + 30, z / 200) > .52) {
+      const fc = hc(i, j, 7), col = fc < .34 ? [.93, .52, .60] : fc < .55 ? [.88, .31, .25] : fc < .8 ? [.98, .84, .36] : [1, .99, .95];
+      put(PL.flower, x, y, z, 6, 6, 6, r2 * 6, ...col);
+    }
+    if (y < WATER - 1.5 && y > WATER - 11 && r4 > .72) put(PL.lily, x + (r3 - .5) * 10, WATER + .15, z, 5 + 4 * r1, 1, 5 + 4 * r1, r2 * 6, mix(.42, .55, r3), mix(.62, .70, r3), mix(.33, .38, r3));
+    if (g.lm > .25 && y > WATER - 2.5 && y < WATER + 1.5 && r4 < .7) put(PL.reed, x, Math.max(y, WATER) - .5, z, 9, 16 + 8 * r1, 9, r2 * 6, mix(.52, .66, r3), mix(.58, .64, r3), mix(.32, .38, r3));
+  }
+  for (const m of Object.values(PL)) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+
+/* ================= sheep: wool, dark face, four legs that step ================= */
+const wool = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.97), lin(.96), lin(.92)), flatShading: true }), face = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.22), lin(.20), lin(.19)), flatShading: true });
+const bodyG = blob([[0, 0, -3, 6], [0, .5, 2.5, 6.2], [-2.5, 1.5, 0, 4.5], [2.5, 1.5, 0, 4.5], [0, 3, -1, 4.6]], 1), headG = new THREE.SphereGeometry(2.7, 8, 6).scale(1, 1, 1.35), earG = new THREE.BoxGeometry(2.6, .7, 1.2), legG = new THREE.CylinderGeometry(.95, .8, 5.5, 5).translate(0, -2.75, 0);
+const sheep = [], FLOCKS = [[40, 160, 8], [-560, -620, 8], [980, 300, 7], [-1060, -40, 7], [360, -470, 6], [-200, 700, 6]];
+seed = 4242;
+for (const [fx, fz, n] of FLOCKS) for (let i = 0; i < n; i++) {
+  const g = new THREE.Group(), body = new THREE.Group(), b = new THREE.Mesh(bodyG, wool); b.position.y = 0; body.add(b); body.position.y = 9; g.add(body);
+  const head = new THREE.Group(); head.position.set(0, 2, 9.5); const hm = new THREE.Mesh(headG, face); hm.position.z = 2; head.add(hm); for (const s of [-1, 1]) { const e = new THREE.Mesh(earG, face); e.position.set(s * 3, 1, 1); e.rotation.z = s * .3; head.add(e); } body.add(head);
+  const legs = []; for (const [lx, lz] of [[-2.8, -4.5], [2.8, -4.5], [-2.8, 4.5], [2.8, 4.5]]) { const l = new THREE.Mesh(legG, face); l.position.set(lx, 5.5, lz); g.add(l); legs.push(l); }
+  g.traverse(o => { o.castShadow = true; }); g.scale.setScalar(.85 + rnd() * .3); scene.add(g);
+  sheep.push({ g, body, head, legs, x: fx + (rnd() - .5) * 170, z: fz + (rnd() - .5) * 170, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 7 + rnd() * 4, ph: rnd() * 6, go: 0 });
+}
+function stepSheep(dt) {
+  for (const s of sheep) {
+    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1.5 + rnd() * 3; s.a += (rnd() - .5) * 2; } }
+    else { s.walk -= dt; const toC = Math.atan2(s.fz - s.z, s.fx - s.x); if (Math.hypot(s.fx - s.x, s.fz - s.z) > 140) s.a += Math.sin(toC - s.a) * dt * 1.5;
+      const nx = s.x + Math.cos(s.a) * s.sp * s.go * dt, nz = s.z + Math.sin(s.a) * s.sp * s.go * dt, G = ground(nx, nz);
+      if (G.y < WATER + 1.5 || G.D < 45) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
+      if (s.walk <= 0) s.wait = 2 + rnd() * 6; }
+    const moving = s.wait <= 0 ? 1 : 0; s.go += (moving - s.go) * Math.min(1, dt * 4); s.ph += dt * s.sp * s.go * 1.1;
+    const sw = Math.sin(s.ph) * .55 * s.go; s.legs[0].rotation.x = s.legs[3].rotation.x = sw; s.legs[1].rotation.x = s.legs[2].rotation.x = -sw;
+    s.body.position.y = 9 + Math.abs(Math.cos(s.ph)) * .7 * s.go; s.body.rotation.z = Math.sin(s.ph) * .04 * s.go;
+    const graze = 1 - s.go; s.head.rotation.x = graze * (.55 + .12 * Math.sin(performance.now() / 300 + s.fx)); s.head.position.y = 2 - graze * 2.5;
+    const G = ground(s.x, s.z); s.g.position.set(s.x, G.y, s.z); s.g.rotation.y = Math.PI / 2 - s.a;
+    if (G.D < 20) { s.fx += (s.x - s.fx) * .02; s.fz += (s.z - s.fz) * .02; }
+  }
+}
+
+/* ================= camera: tilt from straight down, and yaw ================= */
+const VIEWS = { top: [0, 0], oblique: [28, 0], iso: [55, 45] };
+const view = { x: 140, z: 120, zoom: .85, tilt: 28, yaw: 0 }; const want = { tilt: 28, yaw: 0, zoom: .85 };
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => { [want.tilt, want.yaw] = VIEWS[b.dataset.v]; document.querySelectorAll('#views button').forEach(o => o.setAttribute('aria-pressed', o === b)); });
+let cardMode = 'flat'; document.querySelectorAll('#cardmode button').forEach(b => b.onclick = () => { cardMode = b.dataset.m; document.querySelectorAll('#cardmode button').forEach(o => o.setAttribute('aria-pressed', o === b)); });
+let lowSun = false; const $sun = document.getElementById('sun'); $sun.onclick = () => { lowSun = !lowSun; $sun.setAttribute('aria-pressed', lowSun); };
+function applyCam() {
+  const Wd = innerWidth, Ht = innerHeight, t = view.tilt * Math.PI / 180, y = view.yaw * Math.PI / 180;
+  cam.left = -Wd / 2 / view.zoom; cam.right = Wd / 2 / view.zoom; cam.top = Ht / 2 / view.zoom; cam.bottom = -Ht / 2 / view.zoom; cam.updateProjectionMatrix();
+  const R = 3000; cam.up.set(-Math.sin(y), 0, -Math.cos(y)); cam.position.set(view.x + Math.sin(t) * Math.sin(y) * R, HH * .5 + Math.cos(t) * R, view.z + Math.sin(t) * Math.cos(y) * R); cam.lookAt(view.x, HH * .5, view.z);
+  const sel = lowSun ? .45 : .82, saz = y + Math.PI * 1.25, ext = Math.max(Wd, Ht / Math.max(.3, Math.cos(t))) / view.zoom * .62 + 260;
+  sun.position.set(view.x + Math.cos(saz) * Math.cos(sel) * 1500, Math.sin(sel) * 1500, view.z + Math.sin(saz) * Math.cos(sel) * 1500); sun.target.position.set(view.x, 0, view.z);
+  sun.intensity = lowSun ? 2.8 : 2.5; hemi.intensity = lowSun ? 1.55 : 1.75;
+  const sc = sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 100; sc.far = 3500; sc.updateProjectionMatrix();
+}
+
+/* ================= pointer: pan the land, or carry a castle ================= */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+function onPlane(e, h) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); plane.constant = -h; return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null; }
+let drag = null, dirty = true, settling = false;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); document.body.classList.add('go'); const p = onPlane(e, HH);
+  let pick = null, bd = 1e9; if (p) for (const c of CARDS) { const d = Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)); if (d < A + 20 && d < bd) { bd = d; pick = c; } }
+  if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z }; else { drag = { pan: onPlane(e, HH * .5) }; cv.classList.add('pan'); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.card) { const p = onPlane(e, HH); if (p) { drag.card.x = drag.card.tx = p.x - drag.ox; drag.card.z = drag.card.tz = p.z - drag.oz; dirty = true; } }
+  else if (drag.pan) { const p = onPlane(e, HH * .5); if (p) { view.x -= p.x - drag.pan.x; view.z -= p.z - drag.pan.z; applyCam(); } }
+});
+// on letting go, a castle that sits on another's card slides out until both cards have room
+function makeRoom(c) { const MIN = 168; for (let it = 0; it < 12; it++) { let moved = false; for (const o of CARDS) { if (o === c) continue; const dx = c.tx - o.x, dz = c.tz - o.z; if (Math.max(Math.abs(dx), Math.abs(dz)) < MIN) { if (Math.abs(dx) > Math.abs(dz)) c.tx = o.x + Math.sign(dx || 1) * MIN; else c.tz = o.z + Math.sign(dz || 1) * MIN; moved = true; } } if (!moved) break; } settling = true; }
+const end = () => { if (drag && drag.card) makeRoom(drag.card); drag = null; cv.classList.remove('pan'); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6, Math.max(.35, want.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))); }, { passive: false });
+
+/* ================= tags (HTML card + name) follow their castle ================= */
+const P3 = new THREE.Vector3();
+function toScreen(x, y, z) { P3.set(x, y, z).project(cam); return [(P3.x + 1) / 2 * innerWidth, (1 - P3.y) / 2 * innerHeight]; }
+function placeTags() {
+  const lift = cardMode === 'float' ? 105 : 0;
+  for (const c of CARDS) {
+    c.sheet.visible = c.shade.visible = cardMode === 'flat';
+    const [x, y] = toScreen(c.x, HH, c.z), [nx, ny] = toScreen(c.x, HH, c.z + OUT + 20), [ux, uy] = toScreen(c.x, HH + lift, c.z);
+    c.tag.style.transform = `translate(${x}px,${y}px)`; const tile = c.tag.firstChild, nm = c.tag.lastChild;
+    tile.style.display = cardMode === 'float' ? '' : 'none'; tile.style.left = (ux - x) + 'px'; tile.style.top = (uy - y) + 'px'; tile.style.setProperty('--stick', Math.max(0, (y - uy) - 39) + 'px');
+    nm.style.left = (nx - x) + 'px'; nm.style.top = (ny - y + 4) + 'px';
+  }
+}
+
+/* ================= ink and parchment: outline the picture, age it ================= */
+const RT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }); RT.depthTexture = new THREE.DepthTexture(1, 1); RT.depthTexture.type = THREE.FloatType;
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new THREE.Scene();
+const post = new THREE.ShaderMaterial({ uniforms: { tColor: { value: RT.texture }, tDepth: { value: RT.depthTexture }, uNoise: { value: NOISE }, uRes: { value: new THREE.Vector2() }, uDpr: { value: 1 }, uSpan: { value: 7999 }, uView: { value: new THREE.Vector2() }, uZoom: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `uniform sampler2D tColor, tDepth, uNoise; uniform vec2 uRes, uView; uniform float uDpr, uSpan, uZoom; varying vec2 vUv;
+    vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+    float dp(vec2 u) { return texture2D(tDepth, u).x * uSpan; }
+    float lu(vec2 u) { vec3 c = texture2D(tColor, u).rgb; return sqrt(dot(c, vec3(.3, .59, .11))); }
+    void main() {
+      vec2 px = 1. / uRes, sp = vUv * uRes / uDpr, wp = (sp - uRes / uDpr * .5) / uZoom + vec2(uView.x, -uView.y);
+      vec2 jit = (texture2D(uNoise, wp / 46.).xy - .5) * 1.8 * px * uDpr; vec2 u = vUv + jit; float r = 1.15 * uDpr;
+      float dx = abs(dp(u + vec2(px.x * r, 0.)) - dp(u - vec2(px.x * r, 0.))), dy = abs(dp(u + vec2(0., px.y * r)) - dp(u - vec2(0., px.y * r)));
+      float de = smoothstep(3.5 / max(uZoom, .5), 9. / max(uZoom, .5), max(dx, dy));
+      float lx = abs(lu(u + vec2(px.x * r, 0.)) - lu(u - vec2(px.x * r, 0.))), ly = abs(lu(u + vec2(0., px.y * r)) - lu(u - vec2(0., px.y * r)));
+      float le = smoothstep(.14, .26, max(lx, ly)) * step(dp(u), uSpan * .999);
+      float pressure = .75 + .35 * texture2D(uNoise, wp / 130.).z;                       /* the pen presses harder and softer */
+      float ink = clamp(max(de, le * .75) * pressure, 0., 1.);
+      vec3 s = pow(max(texture2D(tColor, vUv).rgb, 0.), vec3(1. / 2.2));
+      float L = dot(s, vec3(.3, .59, .11)); s = mix(s, vec3(L * 1.06, L * .94, L * .72) + vec3(.03, .02, 0.), .22);   /* faded, warm */
+      s = mix(s, s * vec3(1., .94, .82), .35);
+      s = mix(s, vec3(.22, .14, .08), ink * .85);
+      /* paper: fibre, water stains with a tide-line, foxing, grime at the edges */
+      float grain = texture2D(uNoise, wp / 7.).w, fib = texture2D(uNoise, wp * vec2(1., .12) / 5.).w; s *= .92 + .1 * grain + .04 * fib;
+      float sv = texture2D(uNoise, wp / 1100. + .3).x * .7 + texture2D(uNoise, wp / 300.).y * .3;
+      s = mix(s, s * vec3(.80, .68, .50), smoothstep(.62, .76, sv) * .4); s *= 1. - (1. - smoothstep(0., .01, abs(sv - .64))) * .14;
+      vec2 fc = floor(wp / 60.), fh = h22(fc); float fd = length(wp - (fc + .2 + .6 * fh) * 60.);
+      s = mix(s, s * vec3(.76, .60, .42), (1. - smoothstep(.8, 3. + 4. * fh.x, fd)) * step(.94, fh.y) * .55);
+      vec2 q = vUv - .5; float vig = smoothstep(.32, .9, length(q * vec2(1., .85)) * 1.25 + (texture2D(uNoise, vUv * 1.3).x - .5) * .25);
+      s = mix(s, s * vec3(.66, .50, .32), vig * .6);
+      gl_FragColor = vec4(s, 1.); }`, depthWrite: false, depthTest: false });
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
+function draw() {
+  const dpr = renderer.getPixelRatio(), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+  if (RT.width !== w || RT.height !== h) RT.setSize(w, h);
+  post.uniforms.uRes.value.set(w, h); post.uniforms.uDpr.value = dpr; post.uniforms.uZoom.value = view.zoom; post.uniforms.uView.value.set(view.x, view.z); post.uniforms.uSpan.value = cam.far - cam.near;
+  renderer.setRenderTarget(RT); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+}
+
+/* ================= loop ================= */
+let last = performance.now(), rebuildAt = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5); U.t.value = now / 1000;
+  view.tilt += (want.tilt - view.tilt) * k; view.yaw += (want.yaw - view.yaw) * k; view.zoom *= Math.exp((Math.log(want.zoom) - Math.log(view.zoom)) * k);
+  if (settling) { let still = true; for (const c of CARDS) { const dx = c.tx - c.x, dz = c.tz - c.z; if (Math.abs(dx) + Math.abs(dz) > .5) { c.x += dx * k * 1.4; c.z += dz * k * 1.4; still = false; } else { c.x = c.tx; c.z = c.tz; } } dirty = true; if (still) settling = false; }
+  if (dirty && now > rebuildAt) { shapeTerrain(); buildCastles(); placeSheets(); placePlants(); dirty = false; rebuildAt = now + (drag || settling ? 40 : 0); }
+  stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__castle = { view, want, CARDS, setDirty: () => { dirty = true; } };
+</script>

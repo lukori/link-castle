@@ -203,9 +203,9 @@ vec3 groundColor() {
   float rocky = smoothstep(.22, .34, slope + (gr.z - .5) * .16) * smoothstep(.35, .6, fi.w * .6 + gr.x * .5); vec3 rk = mix(vec3(.80, .76, .66), vec3(.67, .63, .55), smoothstep(.45, .6, fi.z)); g = mix(g, rk * (.92 + .16 * gr.w), rocky * .65);
   g *= 1. - (1. - smoothstep(0., .05, abs(hf - .04))) * .16; g = mix(g, g * 1.1 + .02, (1. - smoothstep(0., .04, abs(hf - .96))) * .5);
   /* bare earth patches with a darker rim and pebbles */
-  float ev = n3.z * .55 + fi.z * .25 + n1.w * .3, e = smoothstep(.70, .725, ev) * (1. - hf);
+  float ev = n3.z * .55 + fi.z * .25 + n1.w * .3, e = smoothstep(.62, .79, ev + (gr.x - .5) * .05) * (1. - hf);   /* soft, melting into the meadow */
   vec3 soil = g * mix(vec3(.70, .80, .66), vec3(.64, .76, .62), gr.y); soil *= .9 + .2 * fi.x; vec2 pc = floor(p / 3.), ph = h22(pc + 5.); float peb = (1. - smoothstep(.3, .75, length(p - (pc + .25 + .5 * ph) * 3.))) * fine; soil = mix(soil, soil * .84, peb * step(.72, ph.y) * .7);   /* deeper, lusher green than the meadow, with darker tufts */
-  g = mix(g, soil, e); g = mix(g, g * .86, (1. - smoothstep(0., .007, abs(ev - .703))) * (1. - hf) * .7);
+  g = mix(g, soil, e * .85);
   /* meadow flowers, tiny dots */
   vec2 fc = floor(p / 8.), fh = h22(fc + 21.); vec2 fp = p - (fc + .2 + .6 * fh) * 8.; float fl = (1. - smoothstep(.55, .95, length(fp))) * step(.88, fh.y) * smoothstep(.55, .66, n3.y) * (1. - e) * (1. - rocky);
   vec3 fcol = fh.x < .34 ? vec3(.97, .94, .86) : fh.x < .6 ? vec3(.98, .84, .36) : fh.x < .8 ? vec3(.93, .55, .62) : vec3(.70, .62, .90); g = mix(g, fcol, fl * fine);

@@ -631,8 +631,9 @@ const ship = (() => {
   const wood = mat([.40, .27, .17]), dark = mat([.26, .18, .12]), iron = mat([.42, .42, .44]);
   // a floor of boards and a few sea chests
   const deck = new THREE.Shape(); for (let k = 0; k <= 20; k++) { const u = -.86 + 1.72 * k / 20; deck[k ? 'lineTo' : 'moveTo'](B * .86 * Math.pow(1 - u * u, .55), u * L / 2); } for (let k = 20; k >= 0; k--) { const u = -.86 + 1.72 * k / 20; deck.lineTo(-B * .86 * Math.pow(1 - u * u, .55), u * L / 2); }
-  const dk = new THREE.Mesh(new THREE.ShapeGeometry(deck).rotateX(Math.PI / 2), dark); dk.position.y = 3.2; g.add(dk);
-  for (const z of [-26, -14, 14, 26]) for (const sx of [-1, 1]) { const ch = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 6), wood); ch.position.set(sx * 6.5, 4.9, z); g.add(ch); }
+  const pc = document.createElement('canvas'); pc.width = 64; pc.height = 4; const pg = pc.getContext('2d'); [[.50, .34, .21], [.44, .30, .18], [.53, .37, .23], [.46, .31, .19]].forEach((c, k) => { pg.fillStyle = `rgb(${c.map(v => v * 255 | 0)})`; pg.fillRect(k * 16, 0, 15, 4); pg.fillStyle = '#2a1c12'; pg.fillRect(k * 16 + 15, 0, 1, 4); });
+  const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.repeat.set(1 / 12, 1 / 12);
+  const dk = new THREE.Mesh(new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2), dragonize(new THREE.MeshLambertMaterial({ map: pt }))); dk.position.y = 3.2; g.add(dk);
   // a dragon's neck at the bow, a curl at the stern
   const tube = (pts, r) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 24, r, 6), wood);
   g.add(tube([[0, 13, 47], [0, 17, 50.5], [0, 24, 53], [0, 31, 53], [0, 35, 55], [0, 36, 58]], 1.9));
@@ -653,14 +654,21 @@ const ship = (() => {
   const sm = new THREE.Mesh(sail, dragonize(new THREE.MeshLambertMaterial({ map: st, side: THREE.DoubleSide }))); sm.position.set(0, 55, 4.2); g.add(sm);
   // shields along both gunwales
   const SH = [[.78, .2, .2], [.2, .34, .62], [.3, .5, .3], [.85, .7, .2], [.9, .88, .84], [.62, .18, .16], [.18, .3, .5]], shG = new THREE.CylinderGeometry(3.4, 3.4, .7, 12).rotateZ(Math.PI / 2), boss = new THREE.SphereGeometry(1, 6, 4).scale(.6, 1, 1);
-  const oars = [];
+  const oars = [], skin = mat([.86, .66, .52]), helm = mat([.56, .57, .6]), TUN = [[.45, .30, .20], [.30, .42, .30], [.28, .36, .55], [.62, .30, .24], [.55, .50, .38]];
+  const torsoG = new THREE.BoxGeometry(3.6, 5, 2.4).translate(0, 2.5, 0), headG2 = new THREE.SphereGeometry(1.5, 8, 6), helmG = new THREE.SphereGeometry(1.7, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), armG = new THREE.CylinderGeometry(.6, .5, 1, 5).rotateX(Math.PI / 2).translate(0, 0, .5);
   for (const side of [1, -1]) for (let k = 0; k < 6; k++) {
     const u = -.5 + k * .2, [x, y, z] = hp(u, side > 0 ? 0 : 1), sh = new THREE.Mesh(shG, mat(SH[(k * 3 + (side > 0 ? 0 : 2)) % SH.length])); sh.position.set(x + side * 1, y - 1.6, z); g.add(sh);
     const bs = new THREE.Mesh(boss, iron); bs.position.set(x + side * 1.6, y - 1.6, z); g.add(bs);
     if (k < 5) {   // an oar between each pair of shields, out of a hole beneath them
       const [ox, oy, oz] = hp(u + .1, side > 0 ? 0 : 1), pv = new THREE.Group(); pv.position.set(ox, oy - 3.6, oz); pv.rotation.order = 'YZX';
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.45, .45, 40, 5).rotateZ(Math.PI / 2).translate(16, 0, 0), wood), blade = new THREE.Mesh(new THREE.BoxGeometry(8, .5, 2.6).translate(38, 0, 0), wood);
-      pv.add(shaft, blade); g.add(pv); oars.push({ pv, side, base: side > 0 ? 0 : Math.PI });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.45, .45, 49, 5).rotateZ(Math.PI / 2).translate(16.5, 0, 0), wood), blade = new THREE.Mesh(new THREE.BoxGeometry(8, .5, 2.6).translate(41, 0, 0), wood);
+      pv.add(shaft, blade); g.add(pv);
+      const rx = side * 5, rz = oz + 4.5, tun = mat(TUN[(k * 2 + (side > 0 ? 0 : 1)) % TUN.length]);
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4.6), wood); chest.position.set(rx, 4.7, rz); g.add(chest);
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.5, 4.4), tun); thigh.position.set(rx, 6.9, rz - 2.4); const shin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 1.4), dark); shin.position.set(rx, 5, rz - 4.6); g.add(thigh, shin);
+      const torso = new THREE.Group(); torso.position.set(rx, 6.4, rz); const tb = new THREE.Mesh(torsoG, tun), hd = new THREE.Mesh(headG2, skin), hm = new THREE.Mesh(helmG, helm); hd.position.y = hm.position.y = 6.6; hm.position.y = 6.9; torso.add(tb, hd, hm); g.add(torso);
+      const arms = [new THREE.Mesh(armG, tun), new THREE.Mesh(armG, tun)]; g.add(...arms);
+      oars.push({ pv, side, base: side > 0 ? 0 : Math.PI, torso, arms, oz });
     }
   }
   // a few ropes from the masthead to bow and stern and to the sides
@@ -669,31 +677,31 @@ const ship = (() => {
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o === hull; } }); g.visible = false; scene.add(g);
   return { g, oars, x: 0, z: 0, a: 0, v: 0, tgt: 1, turning: false, ph: 0, t: 0, need: true, at: -1e9, path: null, placed: false };
 })();
-// the longest straight run of open, deep water along the long axis of a lake, with room to turn at both ends
-function shipPath() {
+// the longest straight run of open, deep water through the big south-eastern lake, with room to turn at both ends.
+// The first time every direction is tried; after that only the line it took (and its neighbours), so moving a castle stays cheap.
+const SHIP_LAKE = [1420, 1800], REACH = 560;   // its middle, and how far either way she may go, so she stays in the part you see
+function shipPath(prev) {
   const deep = (x, z) => ground(x, z).y < WATER - 2.5;
-  let best = null;
-  LAKES.forEach((l, li) => {
-    const major = l.rx >= l.rz, Rl = major ? l.rx : l.rz, r = major ? l.rz : l.rx, at = (t, o) => major ? [l.x + t, l.z + o] : [l.x + o, l.z + t];
-    for (const off of [0, -.22, .22, -.42, .42]) {
-      const n = 64, step = Rl * 2.2 / n; let run = 0, from = 0, top = null;
-      for (let k = 0; k <= n + 1; k++) {
-        const t = -Rl * 1.1 + k * step, o = off * r, ok = k <= n && [-16, 0, 16].every(w => deep(...at(t, o + w)));
-        if (ok) { if (!run) from = t; run++; } else { if (run && (!top || run > top[2])) top = [from, t - step, run]; run = 0; }
-      }
-      if (!top) continue;
-      let [t0, t1] = top; t0 += 50; t1 -= 50;
-      const room = t => { for (let q = 0; q < 12; q++) { const an = q / 12 * Math.PI * 2; if (!deep(...at(t + Math.cos(an) * 46, off * r + Math.sin(an) * 46))) return false; } return true; };
-      while (t1 - t0 > 220 && !room(t0)) t0 += step; while (t1 - t0 > 220 && !room(t1)) t1 -= step;
-      const len = t1 - t0, score = len * (li === 0 ? 1.3 : 1) - Math.abs(off) * 80;
-      if (len > 220 && (!best || score > best.score)) best = { score, a: at(t0, off * r), b: at(t1, off * r) };
-    }
-  });
-  return best;
+  const line = (ang, off) => {
+    const ux = Math.cos(ang), uz = Math.sin(ang), at = (t, o) => [SHIP_LAKE[0] + ux * t - uz * o, SHIP_LAKE[1] + uz * t + ux * o], step = 24;
+    let run = 0, from = 0, top = null;
+    for (let t = -REACH; t <= REACH + step; t += step) { const ok = t <= REACH && [-16, 0, 16].every(w => deep(...at(t, off + w)));
+      if (ok) { if (!run) from = t; run++; } else { if (run && (!top || run > top[2])) top = [from, t - step, run]; run = 0; } }
+    if (!top) return null;
+    let [t0, t1] = top; t0 += 50; t1 -= 50;
+    const room = t => { for (let q = 0; q < 12; q++) { const an = q / 12 * Math.PI * 2; if (!deep(...at(t + Math.cos(an) * 46, off + Math.sin(an) * 46))) return false; } return true; };
+    while (t1 - t0 > 220 && !room(t0)) t0 += step; while (t1 - t0 > 220 && !room(t1)) t1 -= step;
+    return t1 - t0 > 220 ? { len: t1 - t0, ang, off, a: at(t0, off), b: at(t1, off) } : null;
+  };
+  const tries = prev ? [[0, 0], [0, -40], [0, 40], [-.12, 0], [.12, 0]].map(([da, dof]) => [prev.ang + da, prev.off + dof]) : [];
+  if (!prev) for (let k = 0; k < 12; k++) for (let off = -200; off <= 200; off += 50) tries.push([k / 12 * Math.PI, off]);
+  let best = null; for (const [ang, off] of tries) { const p = line(ang, off); if (p && (!best || p.len - Math.abs(off) * .3 > best.len - Math.abs(best.off) * .3)) best = p; }
+  return best || (prev ? shipPath(null) : null);
 }
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), ZV = new THREE.Vector3(0, 0, 1);
 function stepShip(dt, now) {
   const S = ship, g = S.g;
-  if (S.need && now - S.at > 1500) { S.need = false; S.at = now; S.path = shipPath();
+  if (S.need && now - S.at > 1500) { S.need = false; S.at = now; S.path = shipPath(S.path);
     if (S.path && !S.placed) { const [ax, az] = S.path.a, [bx, bz] = S.path.b; S.x = (ax + bx) / 2; S.z = (az + bz) / 2; S.a = Math.atan2(bz - az, bx - ax); S.v = 14; S.placed = true; } }
   g.visible = !!S.path; if (!S.path) return;
   const [tx, tz] = S.tgt ? S.path.b : S.path.a, dist = Math.hypot(tx - S.x, tz - S.z), d = angDiff(Math.atan2(tz - S.z, tx - S.x), S.a);
@@ -702,7 +710,10 @@ function stepShip(dt, now) {
   S.x += Math.cos(S.a) * S.v * dt; S.z += Math.sin(S.a) * S.v * dt; S.t += dt; S.ph += dt * (1.1 + S.v * .05);
   g.position.set(S.x, WATER + 1 + Math.sin(S.t * 1.3) * .35, S.z); g.rotation.set(Math.sin(S.t * .9) * .015, Math.PI / 2 - S.a, Math.sin(S.t * 1.1 + 1) * .025, 'YXZ');   // rides a gentle swell
   const turnS = S.turning ? Math.sign(d) : 0;
-  for (const o of S.oars) { const ph = S.ph * 2.2 + (turnS && o.side === turnS ? Math.PI : 0), sw = Math.sin(ph) * .32, pull = Math.cos(ph); o.pv.rotation.y = o.base + o.side * sw; o.pv.rotation.z = -.42 - .07 * pull; }
+  for (const o of S.oars) { const ph = S.ph * 2.2 + (turnS && o.side === turnS ? Math.PI : 0), sw = Math.sin(ph) * .32, pull = Math.cos(ph); o.pv.rotation.y = o.base + o.side * sw; o.pv.rotation.z = -.42 - .07 * pull;
+    const hz = V1.set(-7, 0, 0).applyEuler(o.pv.rotation).add(o.pv.position).z; o.torso.rotation.x = .1 + (hz - o.oz) * .09;   // leans back as he pulls
+    o.arms.forEach((a, i) => { V2.set(i ? 1.5 : -1.5, 4.5, 0).applyEuler(o.torso.rotation).add(o.torso.position); V1.set(i ? -6.1 : -7.7, 0, 0).applyEuler(o.pv.rotation).add(o.pv.position).sub(V2);
+      a.position.copy(V2); a.scale.z = V1.length(); a.quaternion.setFromUnitVectors(ZV, V1.normalize()); }); }
 }
 
 /* ================= camera: tilt from straight down, and yaw ================= */

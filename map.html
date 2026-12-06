@@ -89,10 +89,10 @@ function ground(x, z) {
 /* ================= renderer ================= */
 const cv = document.getElementById('c');
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'הדפדפן לא מצליח לצייר תלת־ממד כאן.'; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // plain PCF honours shadow.radius: softer edges
 const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin(.88), lin(.80), lin(.60));
 const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3; scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 5; scene.add(sun, sun.target);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
 const U = { t: { value: 0 }, zoom: { value: 1 }, dragon: { value: new THREE.Vector4(0, 0, 0, 1) }, dragon2: { value: new THREE.Vector2(0, 1) } };
 
@@ -237,7 +237,7 @@ inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fr
     float fx = mix(fract(ux), fract(uz), ax), fy = fract(vW.y / 5.); vec2 bid = vec2(floor(mix(ux, uz, step(.5, ax))), row);
     float mortar = max(1. - smoothstep(0., .14, fy), 1. - smoothstep(0., .07, min(fx, 1. - fx)));
     float hv = h21(bid + 3.), hw = h21(bid + 17.);
-    vec3 s = diffuseColor.rgb * (.74 + .44 * hv) * mix(1., .58, step(.9, h21(bid + 31.)));   /* and here and there a sooty, older stone */
+    vec3 s = diffuseColor.rgb * (.74 + .44 * hv) * mix(1., .74, step(.92, h21(bid + 31.)));   /* and here and there a sooty, older stone */
     s *= mix(vec3(1.07, 1.0, .88), vec3(.92, .97, 1.06), hw);                                       /* warm and cool stones side by side */
     s = mix(s, s * .55, mortar * vert * .8); s = mix(s, s * 1.12, (1. - smoothstep(.0, .25, fy)) * (1. - mortar) * vert * .5);   /* each block catches light on its top */
     vec4 nn = nz(vW.xz + vW.y * .7, 60.), big = nz(vW.xz * .6 + vW.y * .9, 170.); s *= (.86 + .26 * nn.x) * (.9 + .2 * big.y);   /* weathering */
@@ -258,12 +258,12 @@ inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fr
     diffuseColor.rgb = mix(diffuseColor.rgb, r, roof);
     /* years of dirt over everything: soot and mud patches, drips under every edge, grit, a dusty skirt, nothing a clean fill */
     { vec4 d1 = nz(vW.xz * .8 + vW.y * vec2(.6, -.5), 20.), d2 = nz(vW.xz - vW.y * vec2(.3, .8), 75.), sp = nz(vW.xz * 2.1 + vW.y * vec2(1.7, -1.1), 3.2), sp2 = nz(vW.zx * 1.3 - vW.y * .9, 1.4);
-      float grime = smoothstep(.36, .8, d1.x * .6 + d2.y * .4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .48, .40), grime * .8);
+      float grime = smoothstep(.36, .8, d1.x * .6 + d2.y * .4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.66, .62, .55), grime * .6);
       float drip = smoothstep(.44, .8, nz(vec2((vW.x + vW.z) * 1.7, vW.y * .035), 19.).x) * vert, drip2 = smoothstep(.55, .85, nz(vec2((vW.x - vW.z) * 3.1 + 40., vW.y * .05), 11.).y) * vert;
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .55, .52), drip * .7); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .70, .52), drip2 * .45);   /* rain stains and green-black algae runs */
-      diffuseColor.rgb *= (.84 + .3 * sp.z) * (.92 + .16 * sp2.w);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, .74, .62), (1. - smoothstep(0., 26., hh)) * vert * .5);   /* mud splashed up from the ground */
-      float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.04, 1., .9), .18); }   /* a little faded, warm dusty grey */
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.68, .67, .64), drip * .55); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.72, .78, .64), drip2 * .35);   /* rain stains and green-black algae runs */
+      diffuseColor.rgb *= (.89 + .22 * sp.z) * (.94 + .12 * sp2.w);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, .74, .62), (1. - smoothstep(0., 26., hh)) * vert * .35);   /* mud splashed up from the ground */
+      float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.04, 1., .9), .14) * 1.14; }   /* and lighter stone overall */   /* a little faded, warm dusty grey */
     diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }`],
   ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec4 b = nz(vW.xz * 1.3 + vW.y * vec2(.7, -.4), 6.), b2 = nz(vW.zx * .9 - vW.y * .6, 17.); normal = normalize(normal + (b.xyz - .5) * .38 + (b2.yzx - .5) * .22); }   /* rough, uneven stone: the light breaks up on it */`]]);

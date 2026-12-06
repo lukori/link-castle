@@ -7,8 +7,8 @@ def R(a,b):
 
 # ---- page, fonts, labels, panel
 R('<title>ממלכת הלינקים</title><link rel="icon" href="data:,">',
-  '<title>ממלכת הלינקים · מפה</title><link rel="icon" href="data:,">\n<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Noto+Rashi+Hebrew:wght@500;700&display=swap" rel="stylesheet">')
-R(':root{--ink:#2a2a1c;--soft:#6d6b55;--paper:#fbfaf3}', ':root{--ink:#3a2414;--soft:#7a5a3a;--paper:#efe0bc;--red:#a8321e;--map:"Pirata One","Noto Rashi Hebrew",serif}')
+  '<title>ממלכת הלינקים · מפה</title><link rel="icon" href="data:,">\n<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alef:wght@400;700&display=swap" rel="stylesheet">')
+R(':root{--ink:#2a2a1c;--soft:#6d6b55;--paper:#fbfaf3}', ':root{--ink:#3a2414;--soft:#7a5a3a;--paper:#efe0bc;--red:#a8321e;--map:"Pirata One","Alef",serif}')
 R('background:#9db566;', 'background:#d9c79c;')
 R(".tile{position:absolute;translate:-50% -50%;width:68px;height:68px;background:#fff;padding:5px;box-shadow:0 1px 1px rgba(60,50,20,.2),3px 5px 8px rgba(60,50,20,.25)}",
   ".tile{position:absolute;translate:-50% -50%;width:70px;height:70px;background:#f3e6c4;padding:5px;border:1.5px solid var(--ink);outline:1px solid var(--ink);outline-offset:2px;box-shadow:3px 5px 8px rgba(60,40,10,.3)}")
@@ -74,7 +74,7 @@ s=s[:a]+r'''vec3 groundColor() {
 
 # ---- the open card: parchment, ink, a double rule, blackletter
 R("const CARD = { font: 'Assistant, sans-serif', titleW: 600, bg: '#ffffff', ink: '#111111', soft: '#444444', meta: '#777777', border: false };",
-  "const CARD = { font: '\"Pirata One\", \"Noto Rashi Hebrew\", serif', titleW: 400, bg: '#f1e3c0', ink: '#3a2414', soft: '#5a4028', meta: '#7a5a3a', border: true };")
+  "const CARD = { font: '\"Pirata One\", \"Alef\", serif', titleW: 400, bg: '#f1e3c0', ink: '#3a2414', soft: '#5a4028', meta: '#7a5a3a', border: true };")
 
 # ---- castles in the map's colours
 R("diffuseColor.rgb = mix(diffuseColor.rgb, s, stone);", "diffuseColor.rgb = mix(diffuseColor.rgb, s * vec3(1.12, 1.02, .80), stone);")

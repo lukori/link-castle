@@ -3,13 +3,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ממלכת הלינקים · מפה</title><link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Noto+Rashi+Hebrew:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alef:wght@400;700&display=swap" rel="stylesheet">
 <style>
 @font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-latin-400-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
 @font-face{font-family:Assistant;font-weight:400;src:url(fonts/assistant-hebrew-400-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
 @font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-latin-600-normal.woff2);unicode-range:U+0000-024F,U+2000-206F}
 @font-face{font-family:Assistant;font-weight:600;src:url(fonts/assistant-hebrew-600-normal.woff2);unicode-range:U+0590-05FF,U+20AA}
-:root{--ink:#3a2414;--soft:#7a5a3a;--paper:#efe0bc;--red:#a8321e;--map:"Pirata One","Noto Rashi Hebrew",serif}
+:root{--ink:#3a2414;--soft:#7a5a3a;--paper:#efe0bc;--red:#a8321e;--map:"Pirata One","Alef",serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#d9c79c;color:var(--ink);font:400 16px/1.4 Assistant,sans-serif}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
@@ -280,13 +280,20 @@ function buildCluster(ms, prs, out) {
   }
   return conv;
 }
-const castleMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); castleMesh.castShadow = castleMesh.receiveShadow = true; scene.add(castleMesh);
+const castleMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); castleMesh.castShadow = castleMesh.receiveShadow = true; scene.add(castleMesh);   // the walls between castles
+const clusterCache = new Map();   // key (members, positions, sizes) -> { mesh, conv }
 function buildCastles() {
   const n = CARDS.length, par = [...Array(n).keys()], f = i => par[i] === i ? i : (par[i] = f(par[i])), pairs = [];
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = CARDS[i], b = CARDS[j]; if (Math.max(Math.abs(a.x - b.x) - a.ax - b.ax - 24, Math.abs(a.z - b.z) - a.az - b.az - 24) < MERGE_GAP) { par[f(i)] = f(j); pairs.push([i, j]); } }
   const groups = new Map(); for (let i = 0; i < n; i++) { const r = f(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
-  const out = [], cl = [];
-  for (const ms of groups.values()) cl.push({ ms, conv: buildCluster(ms, pairs.filter(([i]) => ms.includes(i)), out) });
+  const out = [], cl = [], live = new Set();
+  for (const ms of groups.values()) {
+    const prs = pairs.filter(([i]) => ms.includes(i)), key = ms.map(k => { const c = CARDS[k]; return [k, sn(c.x), sn(c.z), sn(c.ax), sn(c.az)].join(':'); }).join('|');
+    let e = clusterCache.get(key);
+    if (!e) { const parts = []; const conv = buildCluster(ms, prs, parts); const m = new THREE.Mesh(mergeGeometries(parts), castleMat); m.castShadow = m.receiveShadow = true; scene.add(m); e = { mesh: m, conv }; clusterCache.set(key, e); }
+    live.add(key); cl.push({ ms, conv: e.conv });
+  }
+  for (const [key, e] of clusterCache) if (!live.has(key)) { scene.remove(e.mesh); e.mesh.geometry.dispose(); clusterCache.delete(key); }
   // walls between castles that are near but not one
   for (let a = 0; a < cl.length; a++) for (let b = a + 1; b < cl.length; b++) {
     let near = 1e9; for (const i of cl[a].ms) for (const j of cl[b].ms) near = Math.min(near, Math.hypot(CARDS[i].x - CARDS[j].x, CARDS[i].z - CARDS[j].z)); if (near > LINK) continue;
@@ -300,7 +307,7 @@ function buildCastles() {
 }
 
 /* the card lying in the yard: a small sheet with its picture that opens into the full card, like the sea; the name below */
-const CARD = { font: '"Pirata One", "Noto Rashi Hebrew", serif', titleW: 400, bg: '#f1e3c0', ink: '#3a2414', soft: '#5a4028', meta: '#7a5a3a', border: true };
+const CARD = { font: '"Pirata One", "Alef", serif', titleW: 400, bg: '#f1e3c0', ink: '#3a2414', soft: '#5a4028', meta: '#7a5a3a', border: true };
 const rtl = t => /[֐-׿]/.test(t);
 function wrapText(g, text, maxW) { const out = []; let cur = ''; for (const w of text.split(/\s+/)) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; }
 function coverDraw(g, im, x, y, w, h) { const r = Math.max(w / im.width, h / im.height), sw = w / r, sh = h / r; g.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h); }
@@ -355,11 +362,23 @@ const PL = { cypress: inst(cypressG, 9000), crown: inst(crownG, 9000), trunk: in
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
 const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
 let plantsAt = { x: 1e9, z: 1e9, zoom: 1 };
-function placePlants() {
+const plantCells = new Map();
+function placePlants(rect) {
   for (const m of Object.values(PL)) m.count = 0;
   const G = 23, t = view.tilt * Math.PI / 180, hw = innerWidth / 2 / view.zoom + 450, hd = innerHeight / 2 / view.zoom / Math.max(.4, Math.cos(t)) + 450, rr = view.yaw ? Math.max(hw, hd) : 0;
   const X0 = Math.floor((view.x - (rr || hw)) / G), X1 = Math.ceil((view.x + (rr || hw)) / G), Z0 = Math.floor((view.z - (rr || hd)) / G), Z1 = Math.ceil((view.z + (rr || hd)) / G); plantsAt = { x: view.x, z: view.z, zoom: view.zoom };
+  if (rect) for (let j = Math.floor(rect[1] / G) - 1; j <= Math.ceil(rect[3] / G); j++) for (let i = Math.floor(rect[0] / G) - 1; i <= Math.ceil(rect[2] / G); i++) plantCells.delete(i * 100003 + j);
+  if (plantCells.size > 120000) plantCells.clear();
   for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
+    const key = i * 100003 + j; let L = plantCells.get(key); if (!L) { L = sow(i, j, G); plantCells.set(key, L); }
+    for (const a of L) put(PL[a[0]], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11] || 0, a[12] || 0);
+  }
+  for (const m of Object.values(PL)) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+// what grows in one cell of the sowing grid (kept until the land under it changes)
+function sow(i, j, G) {
+  const out = [], put = (m, ...a) => out.push([Object.keys(PL).find(k => PL[k] === m), ...a]);
+  {
     const r1 = hc(i, j, 1), r2 = hc(i, j, 2), r3 = hc(i, j, 3), r4 = hc(i, j, 4), x = (i + .1 + .8 * r1) * G, z = (j + .3 + .4 * r2) * G;
     const g = ground(x, z), y = g.y, steep = r3 > .88 && g.D > 22 ? Math.abs(ground(x + 8, z).y - y) / 8 + Math.abs(ground(x, z + 8).y - y) / 8 : 0;
     const clump = fbm(x / 420 + 3, z / 420 - 7), want = sst(.52, .72, clump) * .55, roll = r3, room = sst(28, 60, g.D), dry = sst(WATER + 2, WATER + 6, y);
@@ -378,7 +397,7 @@ function placePlants() {
     if (y < WATER - 1.5 && y > WATER - 11 && r4 > .72) put(PL.lily, x + (r3 - .5) * 10, WATER + .15, z, 5 + 4 * r1, 1, 5 + 4 * r1, r2 * 6, mix(.42, .55, r3), mix(.62, .70, r3), mix(.33, .38, r3));
     if (g.lm > .25 && y > WATER - 2.5 && y < WATER + 1.5 && r4 < .7) put(PL.reed, x, Math.max(y, WATER) - .5, z, 9, 16 + 8 * r1, 9, r2 * 6, mix(.52, .66, r3), mix(.58, .64, r3), mix(.32, .38, r3));
   }
-  for (const m of Object.values(PL)) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  return out;
 }
 
 /* ================= sheep: wool, dark face, four legs that step ================= */
@@ -393,19 +412,21 @@ for (const [fx, fz, n] of FLOCKS) for (let i = 0; i < n; i++) {
   g.traverse(o => { o.castShadow = true; }); g.scale.setScalar(.85 + rnd() * .3); scene.add(g);
   sheep.push({ g, body, head, legs, x: fx + (rnd() - .5) * 170, z: fz + (rnd() - .5) * 170, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 7 + rnd() * 4, ph: rnd() * 6, go: 0 });
 }
+function castleNear(x, z, m) { for (const c of CARDS) if (Math.abs(x - c.x) < OPEN_W / 2 + 42 + m && Math.abs(z - c.z) < c.Ho / 2 + 42 + m) return c; return null; }
 function stepSheep(dt) {
   for (const s of sheep) {
+    const inside = castleNear(s.x, s.z, 0);
+    if (inside) { s.a = Math.atan2(s.z - inside.z, s.x - inside.x); s.wait = 0; s.walk = Math.max(s.walk, 1); s.fx = s.x + Math.cos(s.a) * 160; s.fz = s.z + Math.sin(s.a) * 160; }
     if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1.5 + rnd() * 3; s.a += (rnd() - .5) * 2; } }
     else { s.walk -= dt; const toC = Math.atan2(s.fz - s.z, s.fx - s.x); if (Math.hypot(s.fx - s.x, s.fz - s.z) > 140) s.a += Math.sin(toC - s.a) * dt * 1.5;
       const nx = s.x + Math.cos(s.a) * s.sp * s.go * dt, nz = s.z + Math.sin(s.a) * s.sp * s.go * dt, G = ground(nx, nz);
-      if (G.y < WATER + 1.5 || G.D < 45) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
+      if (!inside && (G.y < WATER + 1.5 || castleNear(nx, nz, 30))) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
       if (s.walk <= 0) s.wait = 2 + rnd() * 6; }
     const moving = s.wait <= 0 ? 1 : 0; s.go += (moving - s.go) * Math.min(1, dt * 4); s.ph += dt * s.sp * s.go * 1.1;
     const sw = Math.sin(s.ph) * .55 * s.go; s.legs[0].rotation.x = s.legs[3].rotation.x = sw; s.legs[1].rotation.x = s.legs[2].rotation.x = -sw;
     s.body.position.y = 9 + Math.abs(Math.cos(s.ph)) * .7 * s.go; s.body.rotation.z = Math.sin(s.ph) * .04 * s.go;
     const graze = 1 - s.go; s.head.rotation.x = graze * (.55 + .12 * Math.sin(performance.now() / 300 + s.fx)); s.head.position.y = 2 - graze * 2.5;
     const G = ground(s.x, s.z); s.g.position.set(s.x, G.y, s.z); s.g.rotation.y = Math.PI / 2 - s.a;
-    if (G.D < 20) { s.fx += (s.x - s.fx) * .02; s.fz += (s.z - s.fz) * .02; }
   }
 }
 
@@ -504,7 +525,7 @@ function draw() {
 }
 
 /* ================= loop ================= */
-let last = performance.now(), rebuildAt = 0, plantsDueAt = 0, dirtyRect = null;
+let last = performance.now(), rebuildAt = 0, dirtyRect = null;
 const grow = (r, x0, z0, x1, z1) => r ? [Math.min(r[0], x0), Math.min(r[1], z0), Math.max(r[2], x1), Math.max(r[3], z1)] : [x0, z0, x1, z1];
 function touch(c) { const R = 300; dirtyRect = grow(dirtyRect, Math.min(c.x, c.px ?? c.x) - c.ax - R, Math.min(c.z, c.pz ?? c.z) - c.az - R, Math.max(c.x, c.px ?? c.x) + c.ax + R, Math.max(c.z, c.pz ?? c.z) + c.az + R); c.px = c.x; c.pz = c.z; }
 function frame(now) {
@@ -512,17 +533,16 @@ function frame(now) {
   view.tilt += (want.tilt - view.tilt) * k; view.yaw += (want.yaw - view.yaw) * k; view.zoom *= Math.exp((Math.log(want.zoom) - Math.log(view.zoom)) * k);
   if (settling) { let still = true; for (const c of CARDS) { const dx = c.tx - c.x, dz = c.tz - c.z; if (Math.abs(dx) + Math.abs(dz) > .5) { c.x += dx * k * 1.4; c.z += dz * k * 1.4; still = false; } else { c.x = c.tx; c.z = c.tz; } } dirty = true; if (still) settling = false; }
   let opening = false;
-  for (const c of CARDS) { const on = c === hover ? 1 : 0; if (c.o !== on) { c.o += (on - c.o) * Math.min(1, dt * 7); if (Math.abs(on - c.o) < .003) c.o = on; opening = true; }
+  for (const c of CARDS) { const on = c === hover ? 1 : 0; if (c.o !== on) { c.o = Math.min(1, Math.max(0, c.o + (on ? 1 : -1) * dt / .4)); opening = true; }
     const e = ease(c.o), ax = mix(A, OPEN_W / 2 + 30, e), az = mix(A, c.Ho / 2 + 30, e); if (Math.abs(ax - c.ax) > .5 || Math.abs(az - c.az) > .5 || c.o === on && (c.ax !== ax || c.az !== az)) { touch(c); c.ax = ax; c.az = az; touch(c); dirty = true; }
     if (c.x !== c.px || c.z !== c.pz) { touch(c); dirty = true; } }
-  if (recentre(false)) { dirty = true; plantsDueAt = 0; }
-  if (dirty && now > rebuildAt) { shapeTerrain(dirtyRect); dirtyRect = null; buildCastles(); dirty = false; rebuildAt = now + (drag || settling || opening ? 40 : 0); plantsDueAt = Math.min(plantsDueAt || 1e12, now + (drag || settling || opening ? 220 : 0)); }
-  if (plantsDueAt && now > plantsDueAt) { placePlants(); plantsDueAt = 0; }
-  if (Math.hypot(view.x - plantsAt.x, view.z - plantsAt.z) > 350 || view.zoom < plantsAt.zoom * .8) placePlants();
+  if (recentre(false)) { dirty = true; plantCells.clear(); }
+  if (dirty && now > rebuildAt) { const r = dirtyRect; shapeTerrain(r); dirtyRect = null; buildCastles(); placePlants(r); dirty = false; rebuildAt = now + (drag || settling ? 30 : 0); }
+  else if (Math.hypot(view.x - plantsAt.x, view.z - plantsAt.z) > 350 || view.zoom < plantsAt.zoom * .8) placePlants(null);
   placeSheets(); stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
   requestAnimationFrame(frame);
 }
 recentre(true);
 requestAnimationFrame(frame);
-window.__castle = { view, want, CARDS, setDirty: () => { dirty = true; } };
+window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; } };
 </script>

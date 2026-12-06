@@ -118,7 +118,7 @@ function dragonTex() {
   for (const sx of [1, -1]) { g.lineWidth = 3; g.beginPath(); g.moveTo(cx + sx * 5, 20); g.lineTo(cx + sx * 11, 8); g.stroke(); }   // horns
   let px = cx, py = 136; for (let i = 1; i <= 24; i++) { const t = i / 24, x = cx + Math.sin(t * 3.4) * 16 * t, y = 136 + t * 170; g.lineWidth = 11 * (1 - t) + 2; g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); px = x; py = y; }   // tail
   g.beginPath(); g.moveTo(px, py + 10); g.lineTo(px - 8, py - 6); g.lineTo(px + 8, py - 6); g.closePath(); g.fill();
-  const b = document.createElement('canvas'), h = b.getContext('2d'); b.width = Wt; b.height = Ht; h.fillStyle = '#000'; h.fillRect(0, 0, Wt, Ht); h.filter = 'blur(2px)'; h.drawImage(a, 0, 0);   // soft, but not as soft as a cloud
+  const b = document.createElement('canvas'), h = b.getContext('2d'); b.width = Wt; b.height = Ht; h.fillStyle = '#000'; h.fillRect(0, 0, Wt, Ht); h.filter = 'blur(6px)'; h.drawImage(a, 26, 16, 460, 288);   // a margin so the softness isn't cut at the wingtips   // soft, but not as soft as a cloud
   const t = new THREE.CanvasTexture(b); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
 const DTEX = dragonTex();
@@ -272,17 +272,17 @@ const cone = (r, h, x, y, z, c, s = 14) => part(new THREE.ConeGeometry(r, h, s),
 function merlonsLine(out, x0, z0, x1, z1, y, c = C.top) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.floor(L / 11)), ry = -Math.atan2(z1 - z0, x1 - x0); for (let i = 0; i < n; i++) { const t = (i + .5) / n; out.push(box(6, 7, 4, mix(x0, x1, t), y, mix(z0, z1, t), c, ry)); } }
 function merlonsRing(out, x, y, z, r) { const n = Math.round(r * .5); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(box(5, 7, 4, x + Math.cos(a) * (r - 2), y, z + Math.sin(a) * (r - 2), C.top, -a + Math.PI / 2)); } }
 function towerRaw(out, x, y, z, r, h, st) {
-  out.push(cyl(r, h, x, y, z, C.stone2), cyl(r + 2.5, 3.5, x, y + h - 3.5, z, C.stone));
+  out.push(cyl(r, h - .5, x, y, z, C.stone2), cyl(r + 2.5, 3.5, x, y + h - 3.5, z, C.stone));
   if (st.roofed) { out.push(cone(r + 4.5, r * 1.9, x, y + h, z, st.roof)); if (st.flagTop && r > 15) out.push(box(1.2, 10, 1.2, x, y + h + r * 1.9 - 2, z, C.dark), box(9, 5, .8, x + 5, y + h + r * 1.9 + 4, z, C.flag)); }
-  else { merlonsRing(out, x, y + h, z, r + 2.5); out.push(cyl(r - 1, 1, x, y + h - 1, z, C.top)); }
+  else { merlonsRing(out, x, y + h, z, r + 2.5); out.push(cyl(r - 1, 1, x, y + h - .6, z, C.top)); }
   for (const a of [.6, 2.4, 4.2]) out.push(box(2.6, 7, 1, x + Math.cos(a) * r * .98, y + h * .55, z + Math.sin(a) * r * .98, C.dark, -a + Math.PI / 2));
 }
 function keep(out, x, y, z, st) {
-  const kh = st.kh; out.push(box(48, kh, 48, x, y, z, C.stone2), box(53, 3.5, 53, x, y + kh - 3.5, z, C.stone));
+  const kh = st.kh; out.push(box(48, kh - .5, 48, x, y, z, C.stone2), box(53, 3.5, 53, x, y + kh - 3.5, z, C.stone));
   for (const [dx, dz, ry] of [[0, 24.2, 0], [24.2, 0, Math.PI / 2], [0, -24.2, 0], [-24.2, 0, Math.PI / 2]]) for (const yy of [.4, .68]) out.push(box(4, 8, 1, x + dx, y + kh * yy, z + dz, C.dark, ry));
   let top = y + kh;
   if (st.keepRoof) { out.push(cone(39, 34, x, top, z, st.roof, 4)); top += 30; }
-  else { merlonsLine(out, x - 24, z - 26, x + 24, z - 26, top); merlonsLine(out, x - 24, z + 26, x + 24, z + 26, top); merlonsLine(out, x - 26, z - 24, x - 26, z + 24, top); merlonsLine(out, x + 26, z - 24, x + 26, z + 24, top); out.push(box(44, 1, 44, x, top - 1, z, C.top)); }
+  else { merlonsLine(out, x - 24, z - 26, x + 24, z - 26, top); merlonsLine(out, x - 24, z + 26, x + 24, z + 26, top); merlonsLine(out, x - 26, z - 24, x - 26, z + 24, top); merlonsLine(out, x + 26, z - 24, x + 26, z + 24, top); out.push(box(44, 1, 44, x, top - .6, z, C.top)); }
   out.push(box(1.5, 24, 1.5, x, top, z, C.dark), box(16, 9, 1, x + 8.5, top + 14, z, C.flag));
 }
 function style(k) {
@@ -327,7 +327,7 @@ function buildCluster(ms, prs, out) {
   for (const s of sq) {
     const gz = s.z + s.oz; if (Fw(s.x, gz - 2) && !Fw(s.x, gz + 2) && clear(s.x, gz, 44)) {      // gatehouse on the front
       tower(out, s.x - 22, Y, gz - 4, 11, 42, s.st); tower(out, s.x + 22, Y, gz - 4, 11, 42, s.st);
-      out.push(box(34, 10, 15, s.x, Y + H - 9, gz - 6, C.stone), box(22, H - 9, 1.5, s.x, Y, gz + .8, C.wood), box(24, 2, 2, s.x, Y + H - 10, gz + 1, C.dark)); }
+      out.push(box(34, 10.6, 15, s.x, Y + H - 9, gz - 6, C.stone), box(22, H - 9, 1.5, s.x, Y, gz + .8, C.wood), box(24, 2, 2, s.x, Y + H - 10, gz + 1, C.dark)); }
     for (let i = 0; i < s.st.houses; i++) { const hx = s.x - s.ox + 46 + i * 34, bz = s.z - s.oz;    // little houses inside the back wall
       if (Fw(hx, bz + 2) && !Fw(hx, bz - 2) && clear(hx, bz, 40)) { out.push(box(26, 13, 16, hx, Y, bz + 21, C.stone2)); const r = part(new THREE.CylinderGeometry(11, 11, 28, 3), s.st.roof, 0, 0, 0); r.rotateZ(Math.PI / 2); r.translate(hx, Y + 17.5, bz + 21); out.push(r); } }
     out.push(box(2 * s.ox - 80, .5, 2 * s.oz - 80, s.x, Y + .05, s.z, [.74, .70, .62]));                                 // flagstones under the card
@@ -485,6 +485,12 @@ for (const [fx, fz, n] of FLOCKS) for (let i = 0; i < n; i++) {
   g.traverse(o => { o.castShadow = true; }); g.scale.setScalar(.85 + rnd() * .3); scene.add(g);
   sheep.push({ g, body, head, legs, x: fx + (rnd() - .5) * 170, z: fz + (rnd() - .5) * 170, a: rnd() * 6.28, fx, fz, walk: 0, wait: rnd() * 4, sp: 7 + rnd() * 4, ph: rnd() * 6, go: 0 });
 }
+// the height of the terrain mesh as drawn (the same two triangles per square), not of the smooth function under it
+function meshY(x, z) {
+  const p = tgeo.attributes.position.array, fx = (x - land.cx + SIZE / 2) / STEP, fz = (z - land.cz + SIZE / 2) / STEP, i = Math.min(N - 1, Math.max(0, Math.floor(fx))), j = Math.min(N - 1, Math.max(0, Math.floor(fz))), u = fx - i, v = fz - j;
+  const Y = (a, b) => p[((j + b) * (N + 1) + i + a) * 3 + 1], ya = Y(0, 0), yb = Y(0, 1), yc = Y(1, 1), yd = Y(1, 0);
+  return u + v <= 1 ? ya + (yd - ya) * u + (yb - ya) * v : yc + (yb - yc) * (1 - u) + (yd - yc) * (1 - v);
+}
 function castleNear(x, z, m) { for (const c of CARDS) if (Math.abs(x - c.x) < OPEN_W / 2 + 42 + m && Math.abs(z - c.z) < c.Ho / 2 + 42 + m) return c; return null; }
 function stepSheep(dt) {
   for (const s of sheep) {
@@ -493,13 +499,15 @@ function stepSheep(dt) {
     if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0) { s.walk = 1.5 + rnd() * 3; s.a += (rnd() - .5) * 2; } }
     else { s.walk -= dt; const toC = Math.atan2(s.fz - s.z, s.fx - s.x); if (Math.hypot(s.fx - s.x, s.fz - s.z) > 140) s.a += Math.sin(toC - s.a) * dt * 1.5;
       const nx = s.x + Math.cos(s.a) * s.sp * s.go * dt, nz = s.z + Math.sin(s.a) * s.sp * s.go * dt, G = ground(nx, nz);
-      if (!inside && (G.y < WATER + 1.5 || castleNear(nx, nz, 30))) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
+      const ca = Math.cos(s.a) * 7, sa = Math.sin(s.a) * 7, steep = Math.abs(meshY(nx + ca, nz + sa) - meshY(nx - ca, nz - sa)) / 14;
+      if (!inside && (G.y < WATER + 1.5 || steep > .42 || castleNear(nx, nz, 30))) s.a += Math.PI * (.6 + rnd() * .4); else { s.x = nx; s.z = nz; }
       if (s.walk <= 0) s.wait = 2 + rnd() * 6; }
     const moving = s.wait <= 0 ? 1 : 0; s.go += (moving - s.go) * Math.min(1, dt * 4); s.ph += dt * s.sp * s.go * 1.1;
     const sw = Math.sin(s.ph) * .55 * s.go; s.legs[0].rotation.x = s.legs[3].rotation.x = sw; s.legs[1].rotation.x = s.legs[2].rotation.x = -sw;
     s.body.position.y = 9 + Math.abs(Math.cos(s.ph)) * .7 * s.go; s.body.rotation.z = Math.sin(s.ph) * .04 * s.go;
     const graze = 1 - s.go; s.head.rotation.x = graze * (.55 + .12 * Math.sin(performance.now() / 300 + s.fx)); s.head.position.y = 2 - graze * 2.5;
-    const G = ground(s.x, s.z); s.g.position.set(s.x, G.y, s.z); s.g.rotation.y = Math.PI / 2 - s.a;
+    const ca = Math.cos(s.a) * 5, sa = Math.sin(s.a) * 5, yf = meshY(s.x + ca, s.z + sa), yb = meshY(s.x - ca, s.z - sa), yc = meshY(s.x, s.z);
+    s.g.position.set(s.x, Math.max(yc, (yf + yb) / 2) + .3, s.z); s.g.rotation.set(-Math.atan2(yf - yb, 10) * .8, Math.PI / 2 - s.a, 0, 'YXZ');   // leans with the slope
   }
 }
 
@@ -561,16 +569,18 @@ function placeTags() {
 let last = performance.now(), rebuildAt = 0, dirtyRect = null;
 const grow = (r, x0, z0, x1, z1) => r ? [Math.min(r[0], x0), Math.min(r[1], z0), Math.max(r[2], x1), Math.max(r[3], z1)] : [x0, z0, x1, z1];
 function touch(c) { const R = 300; dirtyRect = grow(dirtyRect, Math.min(c.x, c.px ?? c.x) - c.ax - R, Math.min(c.z, c.pz ?? c.z) - c.az - R, Math.max(c.x, c.px ?? c.x) + c.ax + R, Math.max(c.z, c.pz ?? c.z) + c.az + R); c.px = c.x; c.pz = c.z; }
-const DR = { on: false, wait: 3, x: 0, z: 0, a: 0, turn: 0, t: 0, L: 0 };
+const DR = { t: 0, cx: 0, cz: 0, A: 0, a: 0, first: true };
+// an endless figure-of-eight (a lemniscate), wider than what you see, its middle drifting after the view
 function stepDragon(dt) {
-  const u = U.dragon.value, u2 = U.dragon2.value;
-  if (!DR.on) { u2.x = 0; DR.wait -= dt; if (DR.wait > 0) return;
-    const reach = Math.hypot(innerWidth, innerHeight) / 2 / view.zoom + 500; DR.a = Math.random() * Math.PI * 2; const off = (Math.random() - .5) * reach * .6;
-    DR.x = view.x - Math.cos(DR.a) * reach - Math.sin(DR.a) * off; DR.z = view.z - Math.sin(DR.a) * reach + Math.cos(DR.a) * off; DR.turn = (Math.random() - .5) * .12; DR.t = 0; DR.L = reach; DR.on = true; }
-  DR.t += dt; DR.a += DR.turn * dt; const sp = 150; DR.x += Math.cos(DR.a) * sp * dt; DR.z += Math.sin(DR.a) * sp * dt;
-  const beat = sst(.2, .5, Math.sin(DR.t * .45 + 1)) ;                                                   // glides, then a few strokes
-  u.set(DR.x, DR.z, Math.cos(DR.a), Math.sin(DR.a)); u2.set(340, 1 - .38 * beat * (.5 + .5 * Math.sin(DR.t * 5.5)));
-  if (DR.t * sp > DR.L * 2 + 400) { DR.on = false; DR.wait = 8 + Math.random() * 14; }
+  const u = U.dragon.value, u2 = U.dragon2.value, reach = Math.hypot(innerWidth, innerHeight) / 2 / view.zoom;
+  if (DR.first) { DR.cx = view.x; DR.cz = view.z; DR.A = reach * 1.25; DR.first = false; }
+  const k = Math.min(1, dt * .25); DR.cx += (view.x - DR.cx) * k; DR.cz += (view.z - DR.cz) * k; DR.A += (reach * 1.25 - DR.A) * k;
+  const P = t => [DR.cx + DR.A * Math.sin(t), DR.cz + DR.A * .55 * Math.sin(t) * Math.cos(t)];
+  const [x0, z0] = P(DR.t), [x1, z1] = P(DR.t + .001), sp = Math.hypot(x1 - x0, z1 - z0) / .001;
+  DR.t += 190 * dt / Math.max(sp, 1); DR.a += dt;
+  const [x, z] = P(DR.t), [xn, zn] = P(DR.t + .002), l = Math.hypot(xn - x, zn - z) || 1;
+  const beat = sst(.2, .5, Math.sin(DR.a * .45 + 1));                                                  // glides, then a few strokes
+  u.set(x, z, (xn - x) / l, (zn - z) / l); u2.set(760, 1 - .38 * beat * (.5 + .5 * Math.sin(DR.a * 5.5)));
 }
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5); U.t.value = now / 1000; U.zoom.value = view.zoom;

@@ -648,11 +648,19 @@ function onPlane(e, h) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / i
 let fly = null, drag = null, dirty = true, settling = false, hover = null, hoverTimer = 0;
 function cardAt(p) { let pick = null, bd = 1e9; if (p) for (const c of CARDS) { const e = ease(c.o), hx = Math.max(mix(38, OPEN_W / 2, e), 50) + 14, hz = Math.max(mix(38, c.Ho / 2, e), 50) + 14, d = Math.max(Math.abs(p.x - c.x) / hx, Math.abs(p.z - c.z) / hz); if (d < 1 && d < bd) { bd = d; pick = c; } } return pick; }
 function setHover(c, ms) { clearTimeout(hoverTimer); if (c === hover) return; hoverTimer = setTimeout(() => { hover = c; }, ms); }
+// two fingers: pinch to zoom around the point between them (and move with them), as on the sea
+const pts = new Map(), pdist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }, pmid = () => { const [a, b] = [...pts.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
 cv.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse') { pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size > 2) return;
+    if (pts.size === 2) { if (drag && drag.card && drag.moved) { makeRoom(drag.card); saveMove(drag.card); } clearTimeout(hoverTimer); hover = null; fly = null; drag = { pinch: pdist(), mid: pmid() }; cv.classList.remove('pan'); return; } }
   try { cv.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('go'); const p = onPlane(e, HH), pick = cardAt(p) || (() => { let q = null; if (p) for (const c of CARDS) if (Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)) < c.ax + 20) q = c; return q; })();
   fly = null; if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z, sx: e.clientX, sy: e.clientY, moved: false }; else { drag = { pan: onPlane(e, HH * .5), sx: e.clientX, sy: e.clientY }; cv.classList.add('pan'); }
 });
 cv.addEventListener('pointermove', e => {
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (drag && drag.pinch) { if (pts.size < 2) return; const d = pdist(), m = pmid(), p0 = onPlane({ clientX: drag.mid[0], clientY: drag.mid[1] }, HH * .5);
+    view.zoom = want.zoom = Math.min(2.6, Math.max(.5, view.zoom * d / drag.pinch)); applyCam(); const p1 = onPlane({ clientX: m[0], clientY: m[1] }, HH * .5);
+    if (p0 && p1) { view.x += p0.x - p1.x; view.z += p0.z - p1.z; applyCam(); } drag.pinch = d; drag.mid = m; return; }
   if (!drag) { if (e.pointerType !== 'touch') { const c = cardAt(onPlane(e, HH)); setHover(c, c ? 110 : 200); cv.style.cursor = c ? 'pointer' : ''; } return; }
   if (drag.card) { if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; if (!drag.moved) { drag.moved = true; setHover(null, 0); if (drag.card.o > .3) { drag.ox = 0; drag.oz = 0; } hover = null; }
     const p = onPlane(e, HH); if (p) { drag.card.x = drag.card.tx = p.x - drag.ox; drag.card.z = drag.card.tz = p.z - drag.oz; dirty = true; } }
@@ -661,6 +669,7 @@ cv.addEventListener('pointermove', e => {
 // on letting go, a castle that sits on another's card slides out until both cards have room
 function makeRoom(c) { const MIN = 168; for (let it = 0; it < 12; it++) { let moved = false; for (const o of CARDS) { if (o === c) continue; const dx = c.tx - o.x, dz = c.tz - o.z; if (Math.max(Math.abs(dx), Math.abs(dz)) < MIN) { if (Math.abs(dx) > Math.abs(dz)) c.tx = o.x + Math.sign(dx || 1) * MIN; else c.tz = o.z + Math.sign(dz || 1) * MIN; moved = true; } } if (!moved) break; } settling = true; }
 const end = e => {
+  pts.delete(e.pointerId); if (drag && drag.pinch) { if (!pts.size) drag = null; return; }   // after a pinch, lifting the fingers is not a tap
   if (drag && drag.card) { if (drag.moved) { makeRoom(drag.card); saveMove(drag.card); } else if (e.type === 'pointerup') { const c = drag.card; if (c.o > .6) openItem(c); else { clearTimeout(hoverTimer); hover = c; } } }
   else if (drag && drag.pan && e.type === 'pointerup' && e.pointerType !== 'mouse' && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) { clearTimeout(hoverTimer); hover = null; }
   drag = null; cv.classList.remove('pan'); };

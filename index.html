@@ -204,7 +204,7 @@ vec3 groundColor() {
   g *= 1. - (1. - smoothstep(0., .05, abs(hf - .04))) * .16; g = mix(g, g * 1.1 + .02, (1. - smoothstep(0., .04, abs(hf - .96))) * .5);
   /* bare earth patches with a darker rim and pebbles */
   float ev = n3.z * .55 + fi.z * .25 + n1.w * .3, e = smoothstep(.70, .725, ev) * (1. - hf);
-  vec3 soil = mix(vec3(.72, .59, .43), vec3(.63, .51, .38), gr.y); soil *= .9 + .2 * fi.x; vec2 pc = floor(p / 3.), ph = h22(pc + 5.); float peb = (1. - smoothstep(.3, .75, length(p - (pc + .25 + .5 * ph) * 3.))) * fine; soil = mix(soil, soil * .82, peb * step(.72, ph.y) * .8); soil = mix(soil, vec3(.84, .80, .72), peb * step(.94, ph.x));   /* round pebbles, not pixels */
+  vec3 soil = g * mix(vec3(.70, .80, .66), vec3(.64, .76, .62), gr.y); soil *= .9 + .2 * fi.x; vec2 pc = floor(p / 3.), ph = h22(pc + 5.); float peb = (1. - smoothstep(.3, .75, length(p - (pc + .25 + .5 * ph) * 3.))) * fine; soil = mix(soil, soil * .84, peb * step(.72, ph.y) * .7);   /* deeper, lusher green than the meadow, with darker tufts */
   g = mix(g, soil, e); g = mix(g, g * .86, (1. - smoothstep(0., .007, abs(ev - .703))) * (1. - hf) * .7);
   /* meadow flowers, tiny dots */
   vec2 fc = floor(p / 8.), fh = h22(fc + 21.); vec2 fp = p - (fc + .2 + .6 * fh) * 8.; float fl = (1. - smoothstep(.55, .95, length(fp))) * step(.88, fh.y) * smoothstep(.55, .66, n3.y) * (1. - e) * (1. - rocky);

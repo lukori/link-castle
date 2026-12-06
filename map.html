@@ -88,6 +88,9 @@ input,textarea{font:inherit;color:inherit}:focus-visible{outline:1px solid var(-
 <footer><button id="f-go">להוסיף</button><button type="button" id="f-del" hidden>למחוק</button></footer><p id="f-err" role="alert"></p></form></div>
 <div id="view" class="modal" hidden><button id="view-x" class="x" aria-label="לסגור">×</button><figure><div id="view-body"></div><figcaption id="view-cap"></figcaption></figure></div>
 
+<script>{ const show = m => { const e = document.getElementById('err'); if (!e || e.dataset.on) return; e.dataset.on = 1; e.style.display = 'grid'; e.textContent = 'הממלכה לא נפתחה: ' + m; };
+  addEventListener('error', e => show(e.message || 'שגיאה')); addEventListener('unhandledrejection', e => show(e.reason && e.reason.message || String(e.reason)));
+  setTimeout(() => { if (!window.__castle) show('לא סיים להיטען (אולי הדפדפן ישן מדי)'); }, 25000); }</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -147,11 +150,12 @@ function ground(x, z) {
 
 /* ================= renderer ================= */
 const cv = document.getElementById('c');
-let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'הדפדפן לא מצליח לצייר תלת־ממד כאן.'; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // plain PCF honours shadow.radius: softer edges
+const PHONE = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) < 700;   // a phone or a tablet: lighter on memory
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !PHONE }); } catch (e) { const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'הדפדפן לא מצליח לצייר תלת־ממד כאן.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, PHONE ? 1.5 : 2)); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); const er = document.getElementById('err'); er.style.display = 'grid'; er.textContent = 'למכשיר נגמר הזיכרון לציור. אפשר לרענן את הדף.'; }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // plain PCF honours shadow.radius: softer edges
 const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin(.88), lin(.80), lin(.60));
 const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 5; scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(PHONE ? 2048 : 4096, PHONE ? 2048 : 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 5; scene.add(sun, sun.target);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
 const U = { t: { value: 0 }, zoom: { value: 1 }, dragon: { value: new THREE.Vector4(0, 0, 0, 1) }, dragon2: { value: new THREE.Vector2(0, 1) } };
 
@@ -265,7 +269,7 @@ vec3 groundColor() {
   c *= mix(vec3(1.), vec3(.55, .48, .40), dragonShadow(vW));
   return c;
 }`;
-const SIZE = 6600, N = 470, STEP = SIZE / N;
+const SIZE = 6600, N = PHONE ? 300 : 470, STEP = SIZE / N;
 const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); tgeo.rotateX(-Math.PI / 2); tgeo.deleteAttribute('uv');
 const VC = tgeo.attributes.position.count; tgeo.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(VC * 3), 3));
 const tmat = new THREE.MeshLambertMaterial();
@@ -501,7 +505,8 @@ function plantMat(flat, sway, leafy) {
 }
 function inst(geo, cap, shadow = true, flat = true, sway = 0, leafy = true) { const m = new THREE.InstancedMesh(geo, plantMat(flat, sway, leafy), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
 const FOREST = false;   // the map turns this off
-const PL = { cypress: inst(cypressG, 14000, true, false, 1), crown: inst(crownG, 14000, true, false, 1), trunk: inst(trunkG, 14000, true, false, 1, false), bush: inst(bushG, 14000, true, false, .7), stone: inst(stoneG, 5000, true, true, 0, false), flower: inst(flowerG, 8000, false, false, .5), lily: inst(lilyG, 3000, false, false, 0), reed: inst(reedG, 4000, true, true, 2) };
+const CAP = PHONE ? 6000 : 14000;
+const PL = { cypress: inst(cypressG, CAP, true, false, 1), crown: inst(crownG, CAP, true, false, 1), trunk: inst(trunkG, CAP, true, false, 1, false), bush: inst(bushG, CAP, true, false, .7), stone: inst(stoneG, PHONE ? 2500 : 5000, true, true, 0, false), flower: inst(flowerG, 8000, false, false, .5), lily: inst(lilyG, 3000, false, false, 0), reed: inst(reedG, 4000, true, true, 2) };
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
 const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
 let plantsAt = { x: 1e9, z: 1e9, zoom: 1 };

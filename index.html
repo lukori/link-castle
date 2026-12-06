@@ -594,28 +594,28 @@ function placeTags() {
 
 /* ================= in the isometric view each name flies as a banner from a tower ================= */
 const BANNERS = true;   // the map turns this off
-const FW = 190, FH = 96, POLE = 70;
+const FW = 95, FH = 48, POLE = FH + 3;   // the banner's lower edge just above the tower's tip
 const clothG = new THREE.PlaneGeometry(FW, FH, 18, 4).translate(FW / 2, -FH / 2, 0), poleG = new THREE.CylinderGeometry(1.6, 2, POLE + 6, 6).translate(0, (POLE + 6) / 2 - 6, 0);
 const poleMat = dragonize(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.28), lin(.22), lin(.17)) }));
 function drawBanner(c, k) {
-  const g = c.flagCan.getContext('2d'), Wc = c.flagCan.width, Hc = c.flagCan.height, rc = STYLES[k].roof, col = `rgb(${rc.map(v => Math.round(v * 255)).join(',')})`;
+  const g = c.flagCan.getContext('2d'), Wc = c.flagCan.width, Hc = c.flagCan.height, col = '#ebeae5';   // every banner the same pale grey, nearly white
   g.clearRect(0, 0, Wc, Hc); g.beginPath(); g.moveTo(0, 0); g.lineTo(Wc, 0); g.lineTo(Wc * .86, Hc / 2); g.lineTo(Wc, Hc); g.lineTo(0, Hc); g.closePath();   // swallow-tail
   g.fillStyle = col; g.fill(); g.save(); g.clip(); const gr = g.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, 'rgba(255,255,255,.14)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc); g.restore();   // a soft fold of light
-  g.strokeStyle = 'rgba(255,240,210,.85)'; g.lineWidth = 5; g.beginPath(); g.moveTo(10, 10); g.lineTo(Wc - 14, 10); g.moveTo(10, Hc - 10); g.lineTo(Wc - 14, Hc - 10); g.stroke();
+  g.strokeStyle = 'rgba(120,118,110,.55)'; g.lineWidth = 5; g.beginPath(); g.moveTo(10, 10); g.lineTo(Wc - 14, 10); g.moveTo(10, Hc - 10); g.lineTo(Wc - 14, Hc - 10); g.stroke();
   const fs = 150, words = c.title.split(/\s+/); g.font = `700 ${fs}px Assistant, sans-serif`; let lines = [c.title];
   if (g.measureText(c.title).width > Wc * .78 && words.length > 1) { let best = null; for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; } lines = [best[1], best[2]]; }
   const widest = Math.max(...lines.map(t => g.measureText(t).width)), sz = Math.min(fs, fs * Wc * .78 / widest, lines.length > 1 ? 118 : 150); g.font = `700 ${sz}px Assistant, sans-serif`;
-  g.fillStyle = '#fbf3e2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowOffsetY = 3; g.shadowBlur = 4;
+  g.fillStyle = '#34332f'; g.textAlign = 'center'; g.textBaseline = 'middle';
   lines.forEach((t, i) => { g.direction = /[֐-׿]/.test(t) ? 'rtl' : 'ltr'; g.fillText(t, Wc * .44, Hc / 2 + 4 + (i - (lines.length - 1) / 2) * sz * .98); });
   c.flagTex.needsUpdate = true;
 }
 CARDS.forEach((c, k) => {
   c.flagCan = document.createElement('canvas'); c.flagCan.width = 760; c.flagCan.height = 384; c.flagTex = new THREE.CanvasTexture(c.flagCan); c.flagTex.colorSpace = THREE.SRGBColorSpace; c.flagTex.anisotropy = 4;
-  const m = new THREE.MeshLambertMaterial({ map: c.flagTex, side: THREE.DoubleSide, alphaTest: .5 }), ph = k * 1.7;
+  const m = new THREE.MeshLambertMaterial({ map: c.flagTex, emissiveMap: c.flagTex, emissive: new THREE.Color(.5, .5, .5), side: THREE.DoubleSide, alphaTest: .5 })   /* lit a little from within, so it stays nearly white even with the sun behind it */, ph = k * 1.7;
   m.onBeforeCompile = sh => { sh.uniforms.uT = U.t; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
-    float u = position.x / ${FW}.; transformed.z += sin(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * u * 9. + sin(u * 11. - uT * 5.1) * u * 2.; transformed.y -= u * u * 6.;`);   // ripples run out to the free end
+    float u = position.x / ${FW}.; transformed.z += sin(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * u * 4.5 + sin(u * 11. - uT * 5.1) * u * 1.; transformed.y -= u * u * 3.;`);   // ripples run out to the free end
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-    { float u = position.x / ${FW}.; objectNormal = normalize(vec3(-cos(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * 5.5 / ${FW}. * u * 9., 0., 1.)); }`); };
+    { float u = position.x / ${FW}.; objectNormal = normalize(vec3(-cos(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * 5.5 / ${FW}. * u * 4.5, 0., 1.)); }`); };
   dragonize(m);
   const cloth = new THREE.Mesh(clothG, m); cloth.position.y = POLE; cloth.castShadow = true;
   const pole = new THREE.Mesh(poleG, poleMat); pole.castShadow = true;

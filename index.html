@@ -317,7 +317,7 @@ function buildCluster(ms, prs, out) {
   const Fw = (x, z) => F(Math.floor((x - x0) / CELL), Math.floor((z - z0) / CELL));
   const nearest = (x, z) => { let b = sq[0], bd = 1e9; for (const s of sq) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b.st; };
   const runs = [], corners = new Map(), H = 30, Y = HH, placed = [], mids = [];
-  const tower = (o, x, y, z, r, ...rest) => { if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < r + pr + 22)) return; placed.push([x, z, r]); towerRaw(o, x, y, z, r, ...rest); };
+  const tower = (o, x, y, z, r, h, st) => { if (placed.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < r + pr + 22)) return; placed.push([x, z, r, y + h + (st.roofed ? r * 1.9 - 3 : 1)]); towerRaw(o, x, y, z, r, h, st); };
   for (let j = 0; j <= rows; j++) { let cur = 0, s0 = 0; for (let i = 0; i <= cols; i++) { const e = i < cols && F(i, j - 1) !== F(i, j) ? (F(i, j) ? 1 : -1) : 0; if (e !== cur) { if (cur) runs.push({ hz: 1, a: x0 + s0 * CELL, b: x0 + i * CELL, at: z0 + j * CELL, inw: cur }); cur = e; s0 = i; } } }
   for (let i = 0; i <= cols; i++) { let cur = 0, s0 = 0; for (let j = 0; j <= rows; j++) { const e = j < rows && F(i - 1, j) !== F(i, j) ? (F(i, j) ? 1 : -1) : 0; if (e !== cur) { if (cur) runs.push({ hz: 0, a: z0 + s0 * CELL, b: z0 + j * CELL, at: x0 + i * CELL, inw: cur }); cur = e; s0 = j; } } }
   for (const r of runs) {
@@ -331,7 +331,7 @@ function buildCluster(ms, prs, out) {
   for (const { px, pz, q, cnt } of cs) if (cnt === 1 || cnt === 2) {           // outer corners first: keep or a big tower
     const f = q.indexOf(1), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1, cx = px + sx * 6, cz = pz + sz * 6; conv.push([cx, cz]); cornerPts.push([px, pz]);
     const ks = sq.find(s => { const [kx, kz] = SIGNS[s.st.keepCorner]; return Math.abs(s.x + kx * s.ox - px) < 5 && Math.abs(s.z + kz * s.oz - pz) < 5; });
-    if (ks) { placed.push([cx, cz, 30]); keep(out, cx, Y, cz, ks.st); } else tower(out, cx, Y, cz, 17, nearest(cx, cz).th, nearest(cx, cz)); }
+    if (ks) { placed.push([cx, cz, 30, Y + ks.st.kh + (ks.st.keepRoof ? 30 : 1)]); keep(out, cx, Y, cz, ks.st); } else tower(out, cx, Y, cz, 17, nearest(cx, cz).th, nearest(cx, cz)); }
   for (const { px, pz, q, cnt } of cs) if (cnt === 3) { const f = q.indexOf(0), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1; tower(out, px - sx * 6, Y, pz - sz * 6, 12, 40, nearest(px, pz)); cornerPts.push([px, pz]); }
   for (const [x, z] of mids) tower(out, x, Y, z, 14, 42, nearest(x, z));
   const clear = (x, z, d) => cornerPts.every(([px, pz]) => Math.hypot(px - x, pz - z) > d);
@@ -343,7 +343,7 @@ function buildCluster(ms, prs, out) {
       if (Fw(hx, bz + 2) && !Fw(hx, bz - 2) && clear(hx, bz, 40)) { out.push(box(26, 13, 16, hx, Y, bz + 21, C.stone2)); const r = part(new THREE.CylinderGeometry(11, 11, 28, 3), s.st.roof, 0, 0, 0); r.rotateZ(Math.PI / 2); r.translate(hx, Y + 17.5, bz + 21); out.push(r); } }
     out.push(box(2 * s.ox - 80, .5, 2 * s.oz - 80, s.x, Y + .05, s.z, [.74, .70, .62]));                                 // flagstones under the card
   }
-  return conv;
+  conv.towers = placed; return conv;
 }
 const castleMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); castleMesh.castShadow = castleMesh.receiveShadow = true; scene.add(castleMesh);   // the walls between castles
 const clusterCache = new Map();   // key (members, positions, sizes) -> { mesh, conv }
@@ -356,7 +356,7 @@ function buildCastles() {
     const prs = pairs.filter(([i]) => ms.includes(i)), key = ms.map(k => { const c = CARDS[k]; return [k, sn(c.x), sn(c.z), sn(c.ax), sn(c.az)].join(':'); }).join('|');
     let e = clusterCache.get(key);
     if (!e) { const parts = []; const conv = buildCluster(ms, prs, parts); const m = new THREE.Mesh(mergeGeometries(parts), castleMat); m.castShadow = m.receiveShadow = true; scene.add(m); e = { mesh: m, conv }; clusterCache.set(key, e); }
-    live.add(key); cl.push({ ms, conv: e.conv });
+    live.add(key); cl.push({ ms, conv: e.conv }); for (const k of ms) CARDS[k].towers = e.conv.towers;
   }
   for (const [key, e] of clusterCache) if (!live.has(key)) { scene.remove(e.mesh); e.mesh.geometry.dispose(); clusterCache.delete(key); }
   // walls between castles that are near but not one
@@ -582,13 +582,55 @@ cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6
 const P3 = new THREE.Vector3();
 function toScreen(x, y, z) { P3.set(x, y, z).project(cam); return [(P3.x + 1) / 2 * innerWidth, (1 - P3.y) / 2 * innerHeight]; }
 function placeTags() {
-  const lift = cardMode === 'float' ? 105 : 0;
+  const lift = cardMode === 'float' ? 105 : 0, iso = BANNERS ? sst(42, 54, view.tilt) : 0; placeFlags(iso);
   for (const c of CARDS) {
     c.sheet.visible = c.full.visible = c.shade.visible = cardMode === 'flat';
     const [x, y] = toScreen(c.x, HH, c.z), [nx, ny] = toScreen(c.x, HH, c.z + c.az + 32), [ux, uy] = toScreen(c.x, HH + lift, c.z);
     c.tag.style.transform = `translate(${x}px,${y}px)`; const tile = c.tag.firstChild, nm = c.tag.lastChild;
     tile.style.display = cardMode === 'float' ? '' : 'none'; tile.style.left = (ux - x) + 'px'; tile.style.top = (uy - y) + 'px'; tile.style.setProperty('--stick', Math.max(0, (y - uy) - 39) + 'px');
-    nm.style.left = (nx - x) + 'px'; nm.style.top = (ny - y + 4) + 'px';
+    nm.style.left = (nx - x) + 'px'; nm.style.top = (ny - y + 4) + 'px'; nm.style.opacity = 1 - iso;
+  }
+}
+
+/* ================= in the isometric view each name flies as a banner from a tower ================= */
+const BANNERS = true;   // the map turns this off
+const FW = 190, FH = 96, POLE = 70;
+const clothG = new THREE.PlaneGeometry(FW, FH, 18, 4).translate(FW / 2, -FH / 2, 0), poleG = new THREE.CylinderGeometry(1.6, 2, POLE + 6, 6).translate(0, (POLE + 6) / 2 - 6, 0);
+const poleMat = dragonize(new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(lin(.28), lin(.22), lin(.17)) }));
+function drawBanner(c, k) {
+  const g = c.flagCan.getContext('2d'), Wc = c.flagCan.width, Hc = c.flagCan.height, rc = STYLES[k].roof, col = `rgb(${rc.map(v => Math.round(v * 255)).join(',')})`;
+  g.clearRect(0, 0, Wc, Hc); g.beginPath(); g.moveTo(0, 0); g.lineTo(Wc, 0); g.lineTo(Wc * .86, Hc / 2); g.lineTo(Wc, Hc); g.lineTo(0, Hc); g.closePath();   // swallow-tail
+  g.fillStyle = col; g.fill(); g.save(); g.clip(); const gr = g.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, 'rgba(255,255,255,.14)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc); g.restore();   // a soft fold of light
+  g.strokeStyle = 'rgba(255,240,210,.85)'; g.lineWidth = 5; g.beginPath(); g.moveTo(10, 10); g.lineTo(Wc - 14, 10); g.moveTo(10, Hc - 10); g.lineTo(Wc - 14, Hc - 10); g.stroke();
+  const fs = 150, words = c.title.split(/\s+/); g.font = `700 ${fs}px Assistant, sans-serif`; let lines = [c.title];
+  if (g.measureText(c.title).width > Wc * .78 && words.length > 1) { let best = null; for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; } lines = [best[1], best[2]]; }
+  const widest = Math.max(...lines.map(t => g.measureText(t).width)), sz = Math.min(fs, fs * Wc * .78 / widest, lines.length > 1 ? 118 : 150); g.font = `700 ${sz}px Assistant, sans-serif`;
+  g.fillStyle = '#fbf3e2'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowOffsetY = 3; g.shadowBlur = 4;
+  lines.forEach((t, i) => { g.direction = /[֐-׿]/.test(t) ? 'rtl' : 'ltr'; g.fillText(t, Wc * .44, Hc / 2 + 4 + (i - (lines.length - 1) / 2) * sz * .98); });
+  c.flagTex.needsUpdate = true;
+}
+CARDS.forEach((c, k) => {
+  c.flagCan = document.createElement('canvas'); c.flagCan.width = 760; c.flagCan.height = 384; c.flagTex = new THREE.CanvasTexture(c.flagCan); c.flagTex.colorSpace = THREE.SRGBColorSpace; c.flagTex.anisotropy = 4;
+  const m = new THREE.MeshLambertMaterial({ map: c.flagTex, side: THREE.DoubleSide, alphaTest: .5 }), ph = k * 1.7;
+  m.onBeforeCompile = sh => { sh.uniforms.uT = U.t; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    float u = position.x / ${FW}.; transformed.z += sin(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * u * 9. + sin(u * 11. - uT * 5.1) * u * 2.; transformed.y -= u * u * 6.;`);   // ripples run out to the free end
+    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+    { float u = position.x / ${FW}.; objectNormal = normalize(vec3(-cos(u * 5.5 - uT * 3.4 + ${ph.toFixed(2)}) * 5.5 / ${FW}. * u * 9., 0., 1.)); }`); };
+  dragonize(m);
+  const cloth = new THREE.Mesh(clothG, m); cloth.position.y = POLE; cloth.castShadow = true;
+  const pole = new THREE.Mesh(poleG, poleMat); pole.castShadow = true;
+  c.flag = new THREE.Group(); c.flag.add(pole, cloth); c.flag.visible = false; scene.add(c.flag); drawBanner(c, k);
+});
+document.fonts.load('700 120px Assistant', 'אב Ab').then(() => CARDS.forEach(drawBanner));
+// which tower: of this castle's towers, the one standing highest on the screen, so the banner flies clear of the card
+function placeFlags(iso) {
+  if (!BANNERS) iso = 0;
+  for (const c of CARDS) {
+    if (iso < .01 || !c.towers) { c.flag.visible = false; continue; }
+    let best = null, by = 1e9; for (const t of c.towers) { if (Math.abs(t[0] - c.x) > c.ax + 46 || Math.abs(t[1] - c.z) > c.az + 46) continue; const [, sy] = toScreen(t[0], t[3], t[1]); if (sy < by) { by = sy; best = t; } }
+    if (!best) { c.flag.visible = false; continue; }
+    if (!c.flagAt || c.flagAt !== best) { c.flagAt = best; }
+    c.flag.visible = true; c.flag.position.set(best[0], best[3], best[1]); c.flag.rotation.y = view.yaw * Math.PI / 180; c.flag.scale.setScalar(.2 + .8 * iso);
   }
 }
 

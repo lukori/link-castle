@@ -29,6 +29,7 @@ R("sun.intensity = lowSun ? 3.4 : 3.2; hemi.intensity = lowSun ? 1.1 : 1.3;", "s
 R("const sun = new THREE.DirectionalLight(0xffe7c4, 3.2);", "const sun = new THREE.DirectionalLight(0xfff1d6, 2.8);")
 
 R("const FOREST = true;", "const FOREST = false;")
+R("const BANNERS = true;", "const BANNERS = false;")
 
 # ---- the ground, as a map on parchment
 a=s.index("vec3 groundColor() {"); b=s.index("}`;\nconst SIZE")

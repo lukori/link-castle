@@ -54,13 +54,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= the links (same cards as the sea) ================= */
 const CARDS = [
-  { title: 'to boldly go · טריטוריות', img: 'cards/2dc146d2ba9c.jpg', x: -330, z: -90 },
-  { title: 'אין "לזרוק"', img: 'cards/1646775781df.jpg', x: -60, z: -170 },
-  { title: 'Cup Shadow', img: 'cards/fbed93c10a59.jpg', x: -210, z: 150 },
-  { title: 'מצגת', img: 'cards/57d7fff984fb.jpg', x: 420, z: -80 },
-  { title: 'neal.fun', img: 'cards/42df4bdc1882.jpg', x: 770, z: 30 },
-  { title: 'three.js examples', img: 'cards/6b01d7998c85.jpg', x: 560, z: 520 },
-  { title: 'Bruno Simon', img: 'cards/ade32ea25270.png', x: -820, z: 470 },
+  { title: 'to boldly go · טריטוריות', note: 'לוח הטריטוריות, בתלת־ממד', topic: 'טריטוריה', url: 'https://lukori.github.io/territories/', img: 'cards/2dc146d2ba9c.jpg', x: -330, z: -90 },
+  { title: 'אין "לזרוק"', note: 'אין לזרוק', topic: 'משחק', url: 'https://lukori.github.io/cup-game/', img: 'cards/1646775781df.jpg', x: -60, z: -170 },
+  { title: 'Cup Shadow', note: 'כוס נייר עם צל חי', topic: 'מציאות רבודה', url: 'https://lukori.github.io/cup-shadow/', img: 'cards/fbed93c10a59.jpg', x: -210, z: 150 },
+  { title: 'מצגת', note: '', topic: 'מצגת', url: 'https://lukori.github.io/short-deck/', img: 'cards/57d7fff984fb.jpg', x: 420, z: -80 },
+  { title: 'neal.fun', note: 'משחקים קטנים לדפדפן', topic: 'משחק', url: 'https://neal.fun/', img: 'cards/42df4bdc1882.jpg', x: 770, z: 30 },
+  { title: 'three.js examples', note: 'הספרייה שהיער הזה בנוי בה', topic: 'תלת־ממד', url: 'https://threejs.org/examples/', img: 'cards/6b01d7998c85.jpg', x: 560, z: 520 },
+  { title: 'Bruno Simon', note: 'תיק עבודות שנוסעים בו במכונית', topic: 'תלת־ממד', url: 'https://bruno-simon.com/', img: 'cards/ade32ea25270.png', x: -820, z: 470 },
 ];
 const LAKES = [{ x: 150, z: 470, rx: 380, rz: 240 }, { x: -940, z: -400, rx: 340, rz: 250 }, { x: 1180, z: -330, rx: 270, rz: 360 }, { x: -1380, z: 420, rx: 300, rz: 230 }];
 
@@ -75,9 +75,10 @@ function vn(x, z) { const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, f
 const fbm = (x, z) => .55 * vn(x, z) + .3 * vn(x * 2.03 + 17, z * 2.03 + 9) + .15 * vn(x * 4.1 + 3, z * 4.1 + 41);
 
 /* ================= land: each card raises a hill, neighbours melt; in a lake the hill is an island ================= */
-const A = 70, W = A + 6, OUT = W + 6, HALF = 104, K = 55, SLOPE = 175, HH = 84, LINK = 330, WATER = -6, MERGE = 214;
-function field(x, z) { let w = 0; for (const c of CARDS) { const qx = Math.abs(x - c.x) - HALF + 30, qz = Math.abs(z - c.z) - HALF + 30; const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 30; w += Math.exp(-Math.max(d, -40) / K); } return -K * Math.log(w + 1e-9); }
-function lakeMask(x, z) { let m = 0; for (const l of LAKES) { const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) + (fbm(x / 210, z / 210) - .5) * .45; m = Math.max(m, sst(1.08, .70, d)); } return m; }
+const A = 70, W = A + 6, OUT = W + 6, K = 55, SLOPE = 175, HH = 84, LINK = 330, WATER = -6, MERGE_GAP = 50, OPEN_W = 264;
+for (const c of CARDS) { c.ax = c.az = A; c.o = 0; c.Ho = 300; }
+function field(x, z) { let w = 0; for (const c of CARDS) { const qx = Math.abs(x - c.x) - c.ax - 4, qz = Math.abs(z - c.z) - c.az - 4; const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 30; w += Math.exp(-Math.max(d, -40) / K); } return -K * Math.log(w + 1e-9); }
+function lakeMask(x, z) { let m = 0; for (const l of LAKES) { const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) + (fbm(x / 210, z / 210) - .5) * .45; m = Math.max(m, sst(1.08, .70, d)); } const q = fbm(x / 1300 + 31, z / 1300 - 17) + (fbm(x / 210, z / 210) - .5) * .12; return Math.max(m, sst(.655, .72, q)); }
 function ground(x, z) {
   const D = field(x, z), lm = lakeMask(x, z), wob = (fbm(x / 160 + 5, z / 160) - .5) * 40;
   const hill = HH * sst(SLOPE * (1 - .55 * lm), 0, D + wob * sst(-10, 60, D) * (1 - .6 * lm));
@@ -93,7 +94,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin
 const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3; scene.add(sun, sun.target);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
-const U = { t: { value: 0 } };
+const U = { t: { value: 0 }, zoom: { value: 1 } };
 
 /* the sea's four tiling noises, smooth to fine (same recipe) */
 function noiseTex() {
@@ -105,15 +106,16 @@ function noiseTex() {
 }
 const NOISE = noiseTex();
 const GL_COMMON = `
-uniform sampler2D uNoise; uniform float uT; varying vec3 vW; varying vec3 vWN;
-vec4 nz(vec2 p, float s) { return texture2D(uNoise, p / s); }
+uniform sampler2D uNoise; uniform float uT, uZoom; varying vec3 vW; varying vec3 vWN;
+vec4 nz(vec2 p, float s) { vec4 a = texture2D(uNoise, p / s), b = texture2D(uNoise, mat2(.8, -.6, .6, .8) * p / (s * 1.618) + .37); return clamp(.5 + (a + b - 1.) * .72, 0., 1.); }   /* two lattices, so it never tiles */
+float fineMarks() { return 1. - smoothstep(1.3, 2.1, 1. / uZoom); }   /* small marks fade out as you zoom out, before they turn into a pattern */
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float sat1(float x) { return clamp(x, 0., 1.); }
 `;
 function inject(mat, vtxExtraDecl, vtxExtra, fragDecl, fragReplace) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t;
+    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;' + vtxExtraDecl)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);' + vtxExtra);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GL_COMMON + fragDecl);
@@ -129,7 +131,7 @@ float cells(vec2 p, float t) { vec2 i = floor(p), f = p - i; float a = 9., b = 9
 vec3 groundColor() {
   vec2 p = vW.xz; float D = vLand.x, hf = vLand.y, h = vLand.z - (${WATER}.);
   vec4 n1 = nz(p, 1500.), n3 = nz(p, 170.), gr = nz(p, 96.), fi = nz(p, 37.);
-  float blot = n1.x * .6 + n3.y * .4, slope = 1. - normalize(vWN).y, edge = (n3.x - .5) * 5. + (gr.x - .5) * 3.5;
+  float blot = n1.x * .6 + n3.y * .4, slope = 1. - normalize(vWN).y, edge = (n3.x - .5) * 5. + (gr.x - .5) * 3.5, fine = fineMarks();
   vec3 ink = vec3(.25, .16, .09), red = vec3(.68, .20, .12);
   /* water: the blue of the old maps, with pale combed waves */
   float dep = -h;
@@ -149,16 +151,16 @@ vec3 groundColor() {
   g = mix(g, ink, (1. - smoothstep(.0, .022, abs(hf - .045) - .004)) * .75 * (1. - smoothstep(.2, .6, hf)));
   /* tilled ochre fields with rows, and stippled earth */
   float ev = n3.z * .55 + fi.z * .25 + n1.w * .3, e = smoothstep(.70, .725, ev) * (1. - hf);
-  vec3 soil = mix(vec3(.80, .64, .42), vec3(.72, .56, .37), gr.y); soil = mix(soil, soil * .86, step(.6, fract(dot(p, vec2(.7, .7)) / 5.)) * .5);
+  vec3 soil = mix(vec3(.80, .64, .42), vec3(.72, .56, .37), gr.y); soil = mix(soil, soil * .86, step(.6, fract(dot(p, vec2(.7, .7)) / 5.)) * .5 * fine);
   g = mix(g, soil, e); g = mix(g, ink, (1. - smoothstep(0., .006, abs(ev - .703))) * (1. - hf) * .8);
   vec2 sc = floor(p / 5.), sh = h22(sc + 4.); float dot1 = (1. - smoothstep(.35, .75, length(p - (sc + .2 + .6 * sh) * 5.))) * step(.93, sh.y) * smoothstep(.5, .62, n3.w);
-  g = mix(g, ink, dot1 * .55);
+  g = mix(g, ink, dot1 * .55 * fine);
   /* little ink grass marks and vermilion flowers */
   vec2 tc = vec2(16., 11.), ti = floor(p / tc), th = h22(ti + 3.), tf = p - (ti + .25 + .5 * th) * tc;
   float tuft = (1. - smoothstep(.35, .8, abs(abs(tf.x) - tf.y * .45 - .2))) * (1. - smoothstep(0., 3.5, tf.y)) * step(0., tf.y) * step(.80, th.y) * (1. - e) * (1. - rocky);
-  g = mix(g, ink * 1.4, tuft * .6);
+  g = mix(g, ink * 1.4, tuft * .6 * fine);
   vec2 fc = floor(p / 9.), fh = h22(fc + 21.); float fl = (1. - smoothstep(.5, .9, length(p - (fc + .2 + .6 * fh) * 9.))) * step(.93, fh.y) * smoothstep(.55, .66, n3.y) * (1. - e);
-  g = mix(g, fh.x < .6 ? red : vec3(.30, .38, .60), fl * .85);
+  g = mix(g, fh.x < .6 ? red : vec3(.30, .38, .60), fl * .85 * fine);
   /* the trodden yard round the castles */
   float cl = smoothstep(-6., -26., D + (n3.x - .5) * 24.); g = mix(g, mix(vec3(.90, .83, .66), vec3(.84, .76, .58), gr.y), cl * .9);
   /* shore: ochre sand, then the double ink line the scribes drew round water */
@@ -169,17 +171,24 @@ vec3 groundColor() {
   c = mix(c, ink * 1.3, (1. - smoothstep(.15, .45, abs(line + 2.8))) * .55 * (1. - onland));
   return c;
 }`;
-const SIZE = 4400, N = 380;
+const SIZE = 6600, N = 470, STEP = SIZE / N;
 const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); tgeo.rotateX(-Math.PI / 2); tgeo.deleteAttribute('uv');
 const VC = tgeo.attributes.position.count; tgeo.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(VC * 3), 3));
 const tmat = new THREE.MeshLambertMaterial();
 inject(tmat, 'attribute vec3 aLand; varying vec3 vLand;', 'vLand = aLand;', TERRAIN_FRAG, [['vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( pow(groundColor(), vec3(2.2)), opacity );']]);
-const terrain = new THREE.Mesh(tgeo, tmat); terrain.receiveShadow = terrain.castShadow = true; scene.add(terrain);
-function shapeTerrain() {
-  const p = tgeo.attributes.position, L = tgeo.attributes.aLand;
-  for (let i = 0; i < VC; i++) { const x = p.getX(i), z = p.getZ(i), G = ground(x, z); p.setY(i, Math.max(G.y, WATER)); L.setXYZ(i, G.D, G.hf, G.y); }
-  p.needsUpdate = L.needsUpdate = true; tgeo.computeVertexNormals();
+const terrain = new THREE.Mesh(tgeo, tmat); terrain.receiveShadow = terrain.castShadow = true; terrain.frustumCulled = false; scene.add(terrain);
+const land = { cx: 1e9, cz: 1e9 };
+// shape the vertices inside rect [x0, z0, x1, z1] (all of them when rect is null), then their normals
+function shapeTerrain(rect) {
+  const p = tgeo.attributes.position.array, L = tgeo.attributes.aLand.array, nr = tgeo.attributes.normal.array, ox = land.cx - SIZE / 2, oz = land.cz - SIZE / 2;
+  const i0 = rect ? Math.max(0, Math.floor((rect[0] - ox) / STEP)) : 0, i1 = rect ? Math.min(N, Math.ceil((rect[2] - ox) / STEP)) : N, j0 = rect ? Math.max(0, Math.floor((rect[1] - oz) / STEP)) : 0, j1 = rect ? Math.min(N, Math.ceil((rect[3] - oz) / STEP)) : N;
+  if (i0 > i1 || j0 > j1) return;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const v = j * (N + 1) + i, x = ox + i * STEP, z = oz + j * STEP, G = ground(x, z); p[v * 3] = x; p[v * 3 + 1] = Math.max(G.y, WATER); p[v * 3 + 2] = z; L[v * 3] = G.D; L[v * 3 + 1] = G.hf; L[v * 3 + 2] = G.y; }
+  const Y = (i, j) => p[(Math.min(N, Math.max(0, j)) * (N + 1) + Math.min(N, Math.max(0, i))) * 3 + 1];
+  for (let j = Math.max(0, j0 - 1); j <= Math.min(N, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(N, i1 + 1); i++) { const v = (j * (N + 1) + i) * 3, nx = Y(i - 1, j) - Y(i + 1, j), nz = Y(i, j - 1) - Y(i, j + 1), ny = 2 * STEP, l = Math.hypot(nx, ny, nz); nr[v] = nx / l; nr[v + 1] = ny / l; nr[v + 2] = nz / l; }
+  tgeo.attributes.position.needsUpdate = tgeo.attributes.aLand.needsUpdate = tgeo.attributes.normal.needsUpdate = true;
 }
+function recentre(force) { const cx = Math.round(view.x / STEP) * STEP, cz = Math.round(view.z / STEP) * STEP; if (!force && Math.abs(cx - land.cx) < 1000 && Math.abs(cz - land.cz) < 1000) return false; land.cx = cx; land.cz = cz; shapeTerrain(null); return true; }
 
 /* ================= castles: gray stone with courses of blocks ================= */
 const CASTLE_FRAG = `varying vec3 vColor2;`;
@@ -233,8 +242,8 @@ const SIGNS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
    is walked on a 4-unit grid; every straight run becomes a wall, every corner a tower. */
 const CELL = 4, sn = v => Math.round(v / CELL) * CELL;
 function buildCluster(ms, prs, out) {
-  const sq = ms.map(k => ({ k, x: sn(CARDS[k].x), z: sn(CARDS[k].z), st: STYLES[k] }));
-  const rects = sq.map(s => [s.x - OUT, s.z - OUT, s.x + OUT, s.z + OUT]);
+  const sq = ms.map(k => ({ k, x: sn(CARDS[k].x), z: sn(CARDS[k].z), ox: sn(CARDS[k].ax) + 12, oz: sn(CARDS[k].az) + 12, st: STYLES[k] }));
+  const rects = sq.map(s => [s.x - s.ox, s.z - s.oz, s.x + s.ox, s.z + s.oz]);
   for (const [i, j] of prs) { const a = CARDS[i], b = CARDS[j]; rects.push([sn(Math.min(a.x, b.x)) - 40, sn(Math.min(a.z, b.z)) - 40, sn(Math.max(a.x, b.x)) + 40, sn(Math.max(a.z, b.z)) + 40]); }
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const r of rects) { x0 = Math.min(x0, r[0]); z0 = Math.min(z0, r[1]); x1 = Math.max(x1, r[2]); z1 = Math.max(z1, r[3]); }
   x0 -= 8; z0 -= 8; x1 += 8; z1 += 8; const cols = Math.round((x1 - x0) / CELL), rows = Math.round((z1 - z0) / CELL), grid = new Uint8Array(cols * rows);
@@ -256,25 +265,25 @@ function buildCluster(ms, prs, out) {
   const conv = [], cornerPts = [], cs = [...corners.values()].map(([px, pz]) => { const gi = Math.round((px - x0) / CELL), gj = Math.round((pz - z0) / CELL), q = [F(gi - 1, gj - 1), F(gi, gj - 1), F(gi - 1, gj), F(gi, gj)]; return { px, pz, q, cnt: q[0] + q[1] + q[2] + q[3] }; });
   for (const { px, pz, q, cnt } of cs) if (cnt === 1 || cnt === 2) {           // outer corners first: keep or a big tower
     const f = q.indexOf(1), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1, cx = px + sx * 6, cz = pz + sz * 6; conv.push([cx, cz]); cornerPts.push([px, pz]);
-    const ks = sq.find(s => { const [kx, kz] = SIGNS[s.st.keepCorner]; return Math.abs(s.x + kx * OUT - px) < 5 && Math.abs(s.z + kz * OUT - pz) < 5; });
+    const ks = sq.find(s => { const [kx, kz] = SIGNS[s.st.keepCorner]; return Math.abs(s.x + kx * s.ox - px) < 5 && Math.abs(s.z + kz * s.oz - pz) < 5; });
     if (ks) { placed.push([cx, cz, 30]); keep(out, cx, Y, cz, ks.st); } else tower(out, cx, Y, cz, 17, nearest(cx, cz).th, nearest(cx, cz)); }
   for (const { px, pz, q, cnt } of cs) if (cnt === 3) { const f = q.indexOf(0), sx = f % 2 ? 1 : -1, sz = f > 1 ? 1 : -1; tower(out, px - sx * 6, Y, pz - sz * 6, 12, 40, nearest(px, pz)); cornerPts.push([px, pz]); }
   for (const [x, z] of mids) tower(out, x, Y, z, 14, 42, nearest(x, z));
   const clear = (x, z, d) => cornerPts.every(([px, pz]) => Math.hypot(px - x, pz - z) > d);
   for (const s of sq) {
-    const gz = s.z + OUT; if (Fw(s.x, gz - 2) && !Fw(s.x, gz + 2) && clear(s.x, gz, 44)) {      // gatehouse on the front
+    const gz = s.z + s.oz; if (Fw(s.x, gz - 2) && !Fw(s.x, gz + 2) && clear(s.x, gz, 44)) {      // gatehouse on the front
       tower(out, s.x - 22, Y, gz - 4, 11, 42, s.st); tower(out, s.x + 22, Y, gz - 4, 11, 42, s.st);
       out.push(box(34, 10, 15, s.x, Y + H - 9, gz - 6, C.stone), box(22, H - 9, 1.5, s.x, Y, gz + .8, C.wood), box(24, 2, 2, s.x, Y + H - 10, gz + 1, C.dark)); }
-    for (let i = 0; i < s.st.houses; i++) { const hx = s.x - W + 34 + i * 34, bz = s.z - OUT;    // little houses inside the back wall
+    for (let i = 0; i < s.st.houses; i++) { const hx = s.x - s.ox + 46 + i * 34, bz = s.z - s.oz;    // little houses inside the back wall
       if (Fw(hx, bz + 2) && !Fw(hx, bz - 2) && clear(hx, bz, 40)) { out.push(box(26, 13, 16, hx, Y, bz + 21, C.stone2)); const r = part(new THREE.CylinderGeometry(11, 11, 28, 3), s.st.roof, 0, 0, 0); r.rotateZ(Math.PI / 2); r.translate(hx, Y + 17.5, bz + 21); out.push(r); } }
-    out.push(box(84, .5, 84, s.x, Y + .05, s.z, [.74, .70, .62]));                                 // flagstones under the card
+    out.push(box(2 * s.ox - 80, .5, 2 * s.oz - 80, s.x, Y + .05, s.z, [.74, .70, .62]));                                 // flagstones under the card
   }
   return conv;
 }
 const castleMesh = new THREE.Mesh(new THREE.BufferGeometry(), castleMat); castleMesh.castShadow = castleMesh.receiveShadow = true; scene.add(castleMesh);
 function buildCastles() {
   const n = CARDS.length, par = [...Array(n).keys()], f = i => par[i] === i ? i : (par[i] = f(par[i])), pairs = [];
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.max(Math.abs(CARDS[i].x - CARDS[j].x), Math.abs(CARDS[i].z - CARDS[j].z)) < MERGE) { par[f(i)] = f(j); pairs.push([i, j]); }
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = CARDS[i], b = CARDS[j]; if (Math.max(Math.abs(a.x - b.x) - a.ax - b.ax - 24, Math.abs(a.z - b.z) - a.az - b.az - 24) < MERGE_GAP) { par[f(i)] = f(j); pairs.push([i, j]); } }
   const groups = new Map(); for (let i = 0; i < n; i++) { const r = f(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
   const out = [], cl = [];
   for (const ms of groups.values()) cl.push({ ms, conv: buildCluster(ms, pairs.filter(([i]) => ms.includes(i)), out) });
@@ -290,17 +299,45 @@ function buildCastles() {
   castleMesh.geometry.dispose(); castleMesh.geometry = out.length ? mergeGeometries(out) : new THREE.BufferGeometry();
 }
 
-/* the card lying in the yard: a sheet of paper with its picture; the name below */
+/* the card lying in the yard: a small sheet with its picture that opens into the full card, like the sea; the name below */
+const CARD = { font: '"Pirata One", "Noto Rashi Hebrew", serif', titleW: 400, bg: '#f1e3c0', ink: '#3a2414', soft: '#5a4028', meta: '#7a5a3a', border: true };
+const rtl = t => /[֐-׿]/.test(t);
+function wrapText(g, text, maxW) { const out = []; let cur = ''; for (const w of text.split(/\s+/)) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; }
+function coverDraw(g, im, x, y, w, h) { const r = Math.max(w / im.width, h / im.height), sw = w / r, sh = h / r; g.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h); }
+function drawFull(c) {
+  const S = 2, Wd = OPEN_W, pad = 16, iw = Wd - 2 * pad, g = c.fullCan.getContext('2d');
+  const ih = c.im.naturalWidth ? Math.min(220, Math.max(120, iw * c.im.naturalHeight / c.im.naturalWidth)) : 150;
+  g.font = `${CARD.titleW} ${17 * S}px ${CARD.font}`; const tl = wrapText(g, c.title, iw * S);
+  g.font = `400 ${13.5 * S}px ${CARD.font}`; const nl = c.note ? wrapText(g, c.note, iw * S) : [];
+  const H = pad + ih + 13 + tl.length * 20.5 + (nl.length ? 5 + nl.length * 17.8 : 0) + 12 + 14 + pad;
+  const cw = Wd * S, ch = Math.ceil(H * S); if (c.fullCan.width !== cw || c.fullCan.height !== ch) { c.fullCan.width = cw; c.fullCan.height = ch; c.fullTex.dispose(); }   // a new size needs a fresh texture
+  g.setTransform(S, 0, 0, S, 0, 0);
+  g.fillStyle = CARD.bg; g.fillRect(0, 0, Wd, H);
+  if (CARD.border) { g.strokeStyle = CARD.ink; g.lineWidth = 1.4; g.strokeRect(4, 4, Wd - 8, H - 8); g.lineWidth = .8; g.strokeRect(7.5, 7.5, Wd - 15, H - 15); }
+  g.fillStyle = '#eef1ea'; g.fillRect(pad, pad, iw, ih); if (c.im.naturalWidth) coverDraw(g, c.im, pad, pad, iw, ih);
+  const line = (t, y, font, col) => { g.font = font; g.fillStyle = col; g.textBaseline = 'top'; const r = rtl(t); g.direction = r ? 'rtl' : 'ltr'; g.textAlign = r ? 'right' : 'left'; g.fillText(t, r ? Wd - pad : pad, y); };
+  let y = pad + ih + 13; for (const t of tl) { line(t, y, `${CARD.titleW} 17px ${CARD.font}`, CARD.ink); y += 20.5; }
+  if (nl.length) { y += 5; for (const t of nl) { line(t, y, `400 13.5px ${CARD.font}`, CARD.soft); y += 17.8; } }
+  y += 12; g.font = `400 11.5px ${CARD.font}`; g.fillStyle = CARD.meta; g.textBaseline = 'top';
+  g.direction = 'rtl'; g.textAlign = 'right'; g.fillText(c.topic || '', Wd - pad, y); g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(new URL(c.url).hostname.replace(/^www\./, ''), pad, y);
+  c.Ho = H; c.fullTex.needsUpdate = true;
+}
+const unitSheet = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 CARDS.forEach(c => {
-  const can = document.createElement('canvas'); can.width = can.height = 256; const g = can.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  const can = document.createElement('canvas'); can.width = can.height = 256; const g = can.getContext('2d'); g.fillStyle = CARD.bg; g.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(can); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const im = new Image(); im.onload = () => { const s = Math.min(im.width, im.height); g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 16, 16, 224, 224); tex.needsUpdate = true; }; im.src = c.img;
-  c.sheet = new THREE.Mesh(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex })); scene.add(c.sheet);
-  c.shade = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a3320, transparent: true, opacity: .22, depthWrite: false })); scene.add(c.shade);
+  c.fullCan = document.createElement('canvas'); c.fullTex = new THREE.CanvasTexture(c.fullCan); c.fullTex.colorSpace = THREE.SRGBColorSpace; c.fullTex.anisotropy = 8;
+  c.im = new Image(); c.im.onload = () => { coverDraw(g, c.im, 16, 16, 224, 224); if (CARD.border) { g.strokeStyle = CARD.ink; g.lineWidth = 5; g.strokeRect(4, 4, 248, 248); } tex.needsUpdate = true; drawFull(c); }; c.im.src = c.img;
+  c.sheet = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ map: tex, transparent: true })); scene.add(c.sheet);
+  c.full = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ map: c.fullTex, transparent: true, opacity: 0 })); scene.add(c.full);
+  c.shade = new THREE.Mesh(unitSheet, new THREE.MeshBasicMaterial({ color: 0x3a3320, transparent: true, opacity: .22, depthWrite: false })); scene.add(c.shade);
   c.tag = document.createElement('div'); c.tag.className = 'tag'; c.tag.innerHTML = `<div class="tile"><img alt=""></div><div class="name"></div>`; c.tag.querySelector('img').src = c.img; c.tag.querySelector('.name').textContent = c.title; document.getElementById('tags').append(c.tag);
-  c.tx = c.x; c.tz = c.z;
+  c.tx = c.x; c.tz = c.z; drawFull(c);
 });
-function placeSheets() { for (const c of CARDS) { c.sheet.position.set(c.x, HH + .9, c.z); c.shade.position.set(c.x + 2.5, HH + .7, c.z + 3); } }
+document.fonts.load(`${CARD.titleW} 34px ${CARD.font}`, 'אב Ab').then(() => document.fonts.load(`400 27px ${CARD.font}`, 'אב Ab')).then(() => CARDS.forEach(drawFull));
+const ease = t => t * t * (3 - 2 * t);
+// the sheet is drawn a little above the yard, its size following how open the card is
+function placeSheets() { for (const c of CARDS) { const e = ease(c.o), w = mix(76, OPEN_W, e), h = mix(76, c.Ho, e); for (const m of [c.sheet, c.full]) { m.position.set(c.x, HH + .9 + e * .4, c.z); m.scale.set(w, 1, h); } c.shade.position.set(c.x + 2.5 + e * 4, HH + .7, c.z + 3 + e * 6); c.shade.scale.set(w + 4, 1, h + 4); c.sheet.material.opacity = 1 - sst(0, .45, e); c.full.material.opacity = sst(.1, .55, e); c.full.renderOrder = 1; } }
 
 /* ================= plants and stones, sown like the sea's ================= */
 function lathe(prof, seg) { return new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
@@ -314,15 +351,17 @@ const flowerG = blob([[-.5, .2, .1, .22], [.4, .2, -.3, .2], [.1, .2, .5, .21], 
 const lilyG = new THREE.CylinderGeometry(1, 1, .3, 9);
 const reedG = mergeGeometries([[-.4, 0, 1.1], [.3, .2, 1.4], [0, -.4, 1.2], [.5, -.3, .9], [-.2, .4, 1.0]].map(([x, z, h]) => { const g = new THREE.ConeGeometry(.12, h, 4); g.translate(x, h / 2, z); g.deleteAttribute('uv'); return g; }));
 function inst(geo, cap, shadow = true, flat = true) { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ flatShading: flat }), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
-const PL = { cypress: inst(cypressG, 3000), crown: inst(crownG, 3000), trunk: inst(trunkG, 3000), bush: inst(bushG, 3000), stone: inst(stoneG, 2500), flower: inst(flowerG, 3000, false), lily: inst(lilyG, 1200, false), reed: inst(reedG, 1500) };
+const PL = { cypress: inst(cypressG, 9000), crown: inst(crownG, 9000), trunk: inst(trunkG, 9000), bush: inst(bushG, 9000), stone: inst(stoneG, 5000), flower: inst(flowerG, 8000, false), lily: inst(lilyG, 3000, false), reed: inst(reedG, 4000) };
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
 const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
+let plantsAt = { x: 1e9, z: 1e9, zoom: 1 };
 function placePlants() {
   for (const m of Object.values(PL)) m.count = 0;
-  const G = 23, X0 = -78, X1 = 78, Z0 = -60, Z1 = 60;
+  const G = 23, t = view.tilt * Math.PI / 180, hw = innerWidth / 2 / view.zoom + 450, hd = innerHeight / 2 / view.zoom / Math.max(.4, Math.cos(t)) + 450, rr = view.yaw ? Math.max(hw, hd) : 0;
+  const X0 = Math.floor((view.x - (rr || hw)) / G), X1 = Math.ceil((view.x + (rr || hw)) / G), Z0 = Math.floor((view.z - (rr || hd)) / G), Z1 = Math.ceil((view.z + (rr || hd)) / G); plantsAt = { x: view.x, z: view.z, zoom: view.zoom };
   for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const r1 = hc(i, j, 1), r2 = hc(i, j, 2), r3 = hc(i, j, 3), r4 = hc(i, j, 4), x = (i + .1 + .8 * r1) * G, z = (j + .3 + .4 * r2) * G;
-    const g = ground(x, z), y = g.y, steep = Math.abs(ground(x + 8, z).y - y) / 8 + Math.abs(ground(x, z + 8).y - y) / 8;
+    const g = ground(x, z), y = g.y, steep = r3 > .88 && g.D > 22 ? Math.abs(ground(x + 8, z).y - y) / 8 + Math.abs(ground(x, z + 8).y - y) / 8 : 0;
     const clump = fbm(x / 420 + 3, z / 420 - 7), want = sst(.52, .72, clump) * .55, roll = r3, room = sst(28, 60, g.D), dry = sst(WATER + 2, WATER + 6, y);
     if (roll < want && room * dry > .05) {
       const s = room * dry * (.72 + .55 * r1), kind = r4 < .45 ? 0 : r4 < .78 ? 1 : 2, tint = hc(i, j, 5);
@@ -389,21 +428,26 @@ function applyCam() {
 /* ================= pointer: pan the land, or carry a castle ================= */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 function onPlane(e, h) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam); plane.constant = -h; return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null; }
-let drag = null, dirty = true, settling = false;
+let drag = null, dirty = true, settling = false, hover = null, hoverTimer = 0;
+function cardAt(p) { let pick = null, bd = 1e9; if (p) for (const c of CARDS) { const e = ease(c.o), hx = Math.max(mix(38, OPEN_W / 2, e), 50) + 14, hz = Math.max(mix(38, c.Ho / 2, e), 50) + 14, d = Math.max(Math.abs(p.x - c.x) / hx, Math.abs(p.z - c.z) / hz); if (d < 1 && d < bd) { bd = d; pick = c; } } return pick; }
+function setHover(c, ms) { clearTimeout(hoverTimer); if (c === hover) return; hoverTimer = setTimeout(() => { hover = c; }, ms); }
 cv.addEventListener('pointerdown', e => {
-  cv.setPointerCapture(e.pointerId); document.body.classList.add('go'); const p = onPlane(e, HH);
-  let pick = null, bd = 1e9; if (p) for (const c of CARDS) { const d = Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)); if (d < A + 20 && d < bd) { bd = d; pick = c; } }
-  if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z }; else { drag = { pan: onPlane(e, HH * .5) }; cv.classList.add('pan'); }
+  cv.setPointerCapture(e.pointerId); document.body.classList.add('go'); const p = onPlane(e, HH), pick = cardAt(p) || (() => { let q = null; if (p) for (const c of CARDS) if (Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)) < c.ax + 20) q = c; return q; })();
+  if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z, sx: e.clientX, sy: e.clientY, moved: false }; else { drag = { pan: onPlane(e, HH * .5), sx: e.clientX, sy: e.clientY }; cv.classList.add('pan'); }
 });
 cv.addEventListener('pointermove', e => {
-  if (!drag) return;
-  if (drag.card) { const p = onPlane(e, HH); if (p) { drag.card.x = drag.card.tx = p.x - drag.ox; drag.card.z = drag.card.tz = p.z - drag.oz; dirty = true; } }
+  if (!drag) { if (e.pointerType !== 'touch') { const c = cardAt(onPlane(e, HH)); setHover(c, c ? 110 : 200); cv.style.cursor = c ? 'pointer' : ''; } return; }
+  if (drag.card) { if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; if (!drag.moved) { drag.moved = true; setHover(null, 0); if (drag.card.o > .3) { drag.ox = 0; drag.oz = 0; } hover = null; }
+    const p = onPlane(e, HH); if (p) { drag.card.x = drag.card.tx = p.x - drag.ox; drag.card.z = drag.card.tz = p.z - drag.oz; dirty = true; } }
   else if (drag.pan) { const p = onPlane(e, HH * .5); if (p) { view.x -= p.x - drag.pan.x; view.z -= p.z - drag.pan.z; applyCam(); } }
 });
 // on letting go, a castle that sits on another's card slides out until both cards have room
 function makeRoom(c) { const MIN = 168; for (let it = 0; it < 12; it++) { let moved = false; for (const o of CARDS) { if (o === c) continue; const dx = c.tx - o.x, dz = c.tz - o.z; if (Math.max(Math.abs(dx), Math.abs(dz)) < MIN) { if (Math.abs(dx) > Math.abs(dz)) c.tx = o.x + Math.sign(dx || 1) * MIN; else c.tz = o.z + Math.sign(dz || 1) * MIN; moved = true; } } if (!moved) break; } settling = true; }
-const end = () => { if (drag && drag.card) makeRoom(drag.card); drag = null; cv.classList.remove('pan'); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6, Math.max(.35, want.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))); }, { passive: false });
+const end = e => {
+  if (drag && drag.card) { if (drag.moved) makeRoom(drag.card); else if (e.type === 'pointerup') { const c = drag.card; if (c.o > .6) window.open(c.url, '_blank', 'noopener'); else { clearTimeout(hoverTimer); hover = c; } } }
+  drag = null; cv.classList.remove('pan'); };
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', () => { if (!drag) setHover(null, 200); });
+cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6, Math.max(.5, want.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))); }, { passive: false });
 
 /* ================= tags (HTML card + name) follow their castle ================= */
 const P3 = new THREE.Vector3();
@@ -411,8 +455,8 @@ function toScreen(x, y, z) { P3.set(x, y, z).project(cam); return [(P3.x + 1) / 
 function placeTags() {
   const lift = cardMode === 'float' ? 105 : 0;
   for (const c of CARDS) {
-    c.sheet.visible = c.shade.visible = cardMode === 'flat';
-    const [x, y] = toScreen(c.x, HH, c.z), [nx, ny] = toScreen(c.x, HH, c.z + OUT + 20), [ux, uy] = toScreen(c.x, HH + lift, c.z);
+    c.sheet.visible = c.full.visible = c.shade.visible = cardMode === 'flat';
+    const [x, y] = toScreen(c.x, HH, c.z), [nx, ny] = toScreen(c.x, HH, c.z + c.az + 32), [ux, uy] = toScreen(c.x, HH + lift, c.z);
     c.tag.style.transform = `translate(${x}px,${y}px)`; const tile = c.tag.firstChild, nm = c.tag.lastChild;
     tile.style.display = cardMode === 'float' ? '' : 'none'; tile.style.left = (ux - x) + 'px'; tile.style.top = (uy - y) + 'px'; tile.style.setProperty('--stick', Math.max(0, (y - uy) - 39) + 'px');
     nm.style.left = (nx - x) + 'px'; nm.style.top = (ny - y + 4) + 'px';
@@ -426,24 +470,25 @@ const post = new THREE.ShaderMaterial({ uniforms: { tColor: { value: RT.texture 
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `uniform sampler2D tColor, tDepth, uNoise; uniform vec2 uRes, uView; uniform float uDpr, uSpan, uZoom; varying vec2 vUv;
     vec2 h22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+    vec4 nzp(vec2 u) { return clamp(.5 + (texture2D(uNoise, u) + texture2D(uNoise, mat2(.8, -.6, .6, .8) * u / 1.618 + .37) - 1.) * .72, 0., 1.); }
     float dp(vec2 u) { return texture2D(tDepth, u).x * uSpan; }
     float lu(vec2 u) { vec3 c = texture2D(tColor, u).rgb; return sqrt(dot(c, vec3(.3, .59, .11))); }
     void main() {
       vec2 px = 1. / uRes, sp = vUv * uRes / uDpr, wp = (sp - uRes / uDpr * .5) / uZoom + vec2(uView.x, -uView.y);
-      vec2 jit = (texture2D(uNoise, wp / 46.).xy - .5) * 1.8 * px * uDpr; vec2 u = vUv + jit; float r = 1.15 * uDpr;
+      vec2 jit = (nzp(wp / 46.).xy - .5) * 1.8 * px * uDpr; vec2 u = vUv + jit; float r = 1.15 * uDpr;
       float dx = abs(dp(u + vec2(px.x * r, 0.)) - dp(u - vec2(px.x * r, 0.))), dy = abs(dp(u + vec2(0., px.y * r)) - dp(u - vec2(0., px.y * r)));
       float de = smoothstep(3.5 / max(uZoom, .5), 9. / max(uZoom, .5), max(dx, dy));
       float lx = abs(lu(u + vec2(px.x * r, 0.)) - lu(u - vec2(px.x * r, 0.))), ly = abs(lu(u + vec2(0., px.y * r)) - lu(u - vec2(0., px.y * r)));
       float le = smoothstep(.14, .26, max(lx, ly)) * step(dp(u), uSpan * .999);
-      float pressure = .75 + .35 * texture2D(uNoise, wp / 130.).z;                       /* the pen presses harder and softer */
+      float pressure = .75 + .35 * nzp(wp / 130.).z;                       /* the pen presses harder and softer */
       float ink = clamp(max(de, le * .75) * pressure, 0., 1.);
       vec3 s = pow(max(texture2D(tColor, vUv).rgb, 0.), vec3(1. / 2.2));
       float L = dot(s, vec3(.3, .59, .11)); s = mix(s, vec3(L * 1.06, L * .94, L * .72) + vec3(.03, .02, 0.), .22);   /* faded, warm */
       s = mix(s, s * vec3(1., .94, .82), .35);
       s = mix(s, vec3(.22, .14, .08), ink * .85);
       /* paper: fibre, water stains with a tide-line, foxing, grime at the edges */
-      float grain = texture2D(uNoise, wp / 7.).w, fib = texture2D(uNoise, wp * vec2(1., .12) / 5.).w; s *= .92 + .1 * grain + .04 * fib;
-      float sv = texture2D(uNoise, wp / 1100. + .3).x * .7 + texture2D(uNoise, wp / 300.).y * .3;
+      float grain = nzp(wp / 7.).w, fib = nzp(wp * vec2(1., .12) / 5.).w; s *= .92 + .1 * grain + .04 * fib;
+      float sv = nzp(wp / 1100. + .3).x * .7 + nzp(wp / 300.).y * .3;
       s = mix(s, s * vec3(.80, .68, .50), smoothstep(.62, .76, sv) * .4); s *= 1. - (1. - smoothstep(0., .01, abs(sv - .64))) * .14;
       vec2 fc = floor(wp / 60.), fh = h22(fc); float fd = length(wp - (fc + .2 + .6 * fh) * 60.);
       s = mix(s, s * vec3(.76, .60, .42), (1. - smoothstep(.8, 3. + 4. * fh.x, fd)) * step(.94, fh.y) * .55);
@@ -459,15 +504,25 @@ function draw() {
 }
 
 /* ================= loop ================= */
-let last = performance.now(), rebuildAt = 0;
+let last = performance.now(), rebuildAt = 0, plantsDueAt = 0, dirtyRect = null;
+const grow = (r, x0, z0, x1, z1) => r ? [Math.min(r[0], x0), Math.min(r[1], z0), Math.max(r[2], x1), Math.max(r[3], z1)] : [x0, z0, x1, z1];
+function touch(c) { const R = 300; dirtyRect = grow(dirtyRect, Math.min(c.x, c.px ?? c.x) - c.ax - R, Math.min(c.z, c.pz ?? c.z) - c.az - R, Math.max(c.x, c.px ?? c.x) + c.ax + R, Math.max(c.z, c.pz ?? c.z) + c.az + R); c.px = c.x; c.pz = c.z; }
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5); U.t.value = now / 1000;
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5); U.t.value = now / 1000; U.zoom.value = view.zoom;
   view.tilt += (want.tilt - view.tilt) * k; view.yaw += (want.yaw - view.yaw) * k; view.zoom *= Math.exp((Math.log(want.zoom) - Math.log(view.zoom)) * k);
   if (settling) { let still = true; for (const c of CARDS) { const dx = c.tx - c.x, dz = c.tz - c.z; if (Math.abs(dx) + Math.abs(dz) > .5) { c.x += dx * k * 1.4; c.z += dz * k * 1.4; still = false; } else { c.x = c.tx; c.z = c.tz; } } dirty = true; if (still) settling = false; }
-  if (dirty && now > rebuildAt) { shapeTerrain(); buildCastles(); placeSheets(); placePlants(); dirty = false; rebuildAt = now + (drag || settling ? 40 : 0); }
-  stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
+  let opening = false;
+  for (const c of CARDS) { const on = c === hover ? 1 : 0; if (c.o !== on) { c.o += (on - c.o) * Math.min(1, dt * 7); if (Math.abs(on - c.o) < .003) c.o = on; opening = true; }
+    const e = ease(c.o), ax = mix(A, OPEN_W / 2 + 30, e), az = mix(A, c.Ho / 2 + 30, e); if (Math.abs(ax - c.ax) > .5 || Math.abs(az - c.az) > .5 || c.o === on && (c.ax !== ax || c.az !== az)) { touch(c); c.ax = ax; c.az = az; touch(c); dirty = true; }
+    if (c.x !== c.px || c.z !== c.pz) { touch(c); dirty = true; } }
+  if (recentre(false)) { dirty = true; plantsDueAt = 0; }
+  if (dirty && now > rebuildAt) { shapeTerrain(dirtyRect); dirtyRect = null; buildCastles(); dirty = false; rebuildAt = now + (drag || settling || opening ? 40 : 0); plantsDueAt = Math.min(plantsDueAt || 1e12, now + (drag || settling || opening ? 220 : 0)); }
+  if (plantsDueAt && now > plantsDueAt) { placePlants(); plantsDueAt = 0; }
+  if (Math.hypot(view.x - plantsAt.x, view.z - plantsAt.z) > 350 || view.zoom < plantsAt.zoom * .8) placePlants();
+  placeSheets(); stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); draw(); placeTags();
   requestAnimationFrame(frame);
 }
+recentre(true);
 requestAnimationFrame(frame);
 window.__castle = { view, want, CARDS, setDirty: () => { dirty = true; } };
 </script>

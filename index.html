@@ -442,7 +442,8 @@ function plantMat(flat, sway, leafy) {
   return m;
 }
 function inst(geo, cap, shadow = true, flat = true, sway = 0, leafy = true) { const m = new THREE.InstancedMesh(geo, plantMat(flat, sway, leafy), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
-const PL = { cypress: inst(cypressG, 9000, true, false, 1), crown: inst(crownG, 9000, true, false, 1), trunk: inst(trunkG, 9000, true, false, 1, false), bush: inst(bushG, 9000, true, false, .7), stone: inst(stoneG, 5000, true, true, 0, false), flower: inst(flowerG, 8000, false, false, .5), lily: inst(lilyG, 3000, false, false, 0), reed: inst(reedG, 4000, true, true, 2) };
+const FOREST = true;   // the map turns this off
+const PL = { cypress: inst(cypressG, 14000, true, false, 1), crown: inst(crownG, 14000, true, false, 1), trunk: inst(trunkG, 14000, true, false, 1, false), bush: inst(bushG, 14000, true, false, .7), stone: inst(stoneG, 5000, true, true, 0, false), flower: inst(flowerG, 8000, false, false, .5), lily: inst(lilyG, 3000, false, false, 0), reed: inst(reedG, 4000, true, true, 2) };
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
 const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
 let plantsAt = { x: 1e9, z: 1e9, zoom: 1 };
@@ -465,7 +466,9 @@ function sow(i, j, G) {
   {
     const r1 = hc(i, j, 1), r2 = hc(i, j, 2), r3 = hc(i, j, 3), r4 = hc(i, j, 4), x = (i + .1 + .8 * r1) * G, z = (j + .3 + .4 * r2) * G;
     const g = ground(x, z), y = g.y, steep = r3 > .88 && g.D > 22 ? Math.abs(ground(x + 8, z).y - y) / 8 + Math.abs(ground(x, z + 8).y - y) / 8 : 0;
-    const clump = fbm(x / 420 + 3, z / 420 - 7), want = sst(.52, .72, clump) * .55, roll = r3, room = sst(28, 60, g.D), dry = sst(WATER + 2, WATER + 6, y);
+    const clump = fbm(x / 420 + 3, z / 420 - 7), roll = r3;
+    // a land of forest: everywhere but on the castle hills, in some glades, and in the meadows where the flocks graze
+    const want = FOREST ? .8 * sst(.20, .30, fbm(x / 300 - 21, z / 300 + 13)) * (1 - sst(.16, .34, g.hf + (hc(i, j, 8) - .5) * .12)) * sst(110, 190, Math.min(...FLOCKS.map(([fx, fz]) => Math.hypot(x - fx, z - fz)))) * (.8 + .25 * clump) : sst(.52, .72, clump) * .55, room = sst(28, 60, g.D), dry = sst(WATER + 2, WATER + 6, y);
     if (roll < want && room * dry > .05) {
       const s = room * dry * (.72 + .55 * r1), kind = r4 < .45 ? 0 : r4 < .78 ? 1 : 2, tint = hc(i, j, 5);
       if (kind === 0) put(PL.cypress, x, y - 1, z, 7.5 * s, 56 * s, 7.5 * s, r2 * 6, mix(.30, .41, tint), mix(.44, .55, tint), mix(.33, .36, tint));

@@ -237,7 +237,7 @@ inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fr
     float fx = mix(fract(ux), fract(uz), ax), fy = fract(vW.y / 5.); vec2 bid = vec2(floor(mix(ux, uz, step(.5, ax))), row);
     float mortar = max(1. - smoothstep(0., .14, fy), 1. - smoothstep(0., .07, min(fx, 1. - fx)));
     float hv = h21(bid + 3.), hw = h21(bid + 17.);
-    vec3 s = diffuseColor.rgb * (.80 + .34 * hv);
+    vec3 s = diffuseColor.rgb * (.74 + .44 * hv) * mix(1., .58, step(.9, h21(bid + 31.)));   /* and here and there a sooty, older stone */
     s *= mix(vec3(1.07, 1.0, .88), vec3(.92, .97, 1.06), hw);                                       /* warm and cool stones side by side */
     s = mix(s, s * .55, mortar * vert * .8); s = mix(s, s * 1.12, (1. - smoothstep(.0, .25, fy)) * (1. - mortar) * vert * .5);   /* each block catches light on its top */
     vec4 nn = nz(vW.xz + vW.y * .7, 60.), big = nz(vW.xz * .6 + vW.y * .9, 170.); s *= (.86 + .26 * nn.x) * (.9 + .2 * big.y);   /* weathering */
@@ -255,7 +255,18 @@ inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fr
     vec3 r = diffuseColor.rgb * (.78 + .4 * h21(tid)) * mix(vec3(1.), vec3(1.08, .96, .86), h21(tid + 9.));   /* every tile its own shade */
     r = mix(r, r * .62, (1. - smoothstep(0., .25, sh)) * .9); r *= .86 + .24 * nn.z;
     r = mix(r, r * vec3(.86, .92, .74), smoothstep(.6, .8, big.x) * .5);                         /* moss on the old roofs */
-    diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }`]]);
+    diffuseColor.rgb = mix(diffuseColor.rgb, r, roof);
+    /* years of dirt over everything: soot and mud patches, drips under every edge, grit, a dusty skirt, nothing a clean fill */
+    { vec4 d1 = nz(vW.xz * .8 + vW.y * vec2(.6, -.5), 20.), d2 = nz(vW.xz - vW.y * vec2(.3, .8), 75.), sp = nz(vW.xz * 2.1 + vW.y * vec2(1.7, -1.1), 3.2), sp2 = nz(vW.zx * 1.3 - vW.y * .9, 1.4);
+      float grime = smoothstep(.36, .8, d1.x * .6 + d2.y * .4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .48, .40), grime * .8);
+      float drip = smoothstep(.44, .8, nz(vec2((vW.x + vW.z) * 1.7, vW.y * .035), 19.).x) * vert, drip2 = smoothstep(.55, .85, nz(vec2((vW.x - vW.z) * 3.1 + 40., vW.y * .05), 11.).y) * vert;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.56, .55, .52), drip * .7); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .70, .52), drip2 * .45);   /* rain stains and green-black algae runs */
+      diffuseColor.rgb *= (.84 + .3 * sp.z) * (.92 + .16 * sp2.w);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, .74, .62), (1. - smoothstep(0., 26., hh)) * vert * .5);   /* mud splashed up from the ground */
+      float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(1.04, 1., .9), .18); }   /* a little faded, warm dusty grey */
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }`],
+  ['#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec4 b = nz(vW.xz * 1.3 + vW.y * vec2(.7, -.4), 6.), b2 = nz(vW.zx * .9 - vW.y * .6, 17.); normal = normalize(normal + (b.xyz - .5) * .38 + (b2.yzx - .5) * .22); }   /* rough, uneven stone: the light breaks up on it */`]]);
 const C = { stone: [.70, .70, .69], stone2: [.60, .60, .60], top: [.78, .78, .77], dark: [.30, .30, .32], wood: [.50, .36, .25], flag: [.74, .20, .13] };
 const ROOFS = [[.74, .24, .15], [.26, .37, .62], [.80, .58, .26], [.62, .20, .16], [.30, .42, .58]];
 function part(geo, color, x, y, z, ry = 0) {

@@ -635,7 +635,7 @@ let fly = null, drag = null, dirty = true, settling = false, hover = null, hover
 function cardAt(p) { let pick = null, bd = 1e9; if (p) for (const c of CARDS) { const e = ease(c.o), hx = Math.max(mix(38, OPEN_W / 2, e), 50) + 14, hz = Math.max(mix(38, c.Ho / 2, e), 50) + 14, d = Math.max(Math.abs(p.x - c.x) / hx, Math.abs(p.z - c.z) / hz); if (d < 1 && d < bd) { bd = d; pick = c; } } return pick; }
 function setHover(c, ms) { clearTimeout(hoverTimer); if (c === hover) return; hoverTimer = setTimeout(() => { hover = c; }, ms); }
 cv.addEventListener('pointerdown', e => {
-  cv.setPointerCapture(e.pointerId); document.body.classList.add('go'); const p = onPlane(e, HH), pick = cardAt(p) || (() => { let q = null; if (p) for (const c of CARDS) if (Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)) < c.ax + 20) q = c; return q; })();
+  try { cv.setPointerCapture(e.pointerId); } catch {} document.body.classList.add('go'); const p = onPlane(e, HH), pick = cardAt(p) || (() => { let q = null; if (p) for (const c of CARDS) if (Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)) < c.ax + 20) q = c; return q; })();
   fly = null; if (pick) drag = { card: pick, ox: p.x - pick.x, oz: p.z - pick.z, sx: e.clientX, sy: e.clientY, moved: false }; else { drag = { pan: onPlane(e, HH * .5), sx: e.clientX, sy: e.clientY }; cv.classList.add('pan'); }
 });
 cv.addEventListener('pointermove', e => {
@@ -648,8 +648,9 @@ cv.addEventListener('pointermove', e => {
 function makeRoom(c) { const MIN = 168; for (let it = 0; it < 12; it++) { let moved = false; for (const o of CARDS) { if (o === c) continue; const dx = c.tx - o.x, dz = c.tz - o.z; if (Math.max(Math.abs(dx), Math.abs(dz)) < MIN) { if (Math.abs(dx) > Math.abs(dz)) c.tx = o.x + Math.sign(dx || 1) * MIN; else c.tz = o.z + Math.sign(dz || 1) * MIN; moved = true; } } if (!moved) break; } settling = true; }
 const end = e => {
   if (drag && drag.card) { if (drag.moved) { makeRoom(drag.card); saveMove(drag.card); } else if (e.type === 'pointerup') { const c = drag.card; if (c.o > .6) openItem(c); else { clearTimeout(hoverTimer); hover = c; } } }
+  else if (drag && drag.pan && e.type === 'pointerup' && e.pointerType !== 'mouse' && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) { clearTimeout(hoverTimer); hover = null; }
   drag = null; cv.classList.remove('pan'); };
-cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', () => { if (!drag) setHover(null, 200); });
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', e => { if (!drag && e.pointerType === 'mouse') setHover(null, 200); });
 cv.addEventListener('dblclick', e => { if (readOnly) return; const p = onPlane(e, HH); ui.plant(p ? [p.x, p.z] : null); });
 cv.addEventListener('wheel', e => { e.preventDefault(); want.zoom = Math.min(2.6, Math.max(.5, want.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))); }, { passive: false });
 

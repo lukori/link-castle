@@ -77,8 +77,8 @@ for (const c of CARDS) { c.ax = c.az = A; c.o = 0; c.Ho = 300; }
 function field(x, z) { let w = 0; for (const c of CARDS) { const qx = Math.abs(x - c.x) - c.ax - 4, qz = Math.abs(z - c.z) - c.az - 4; const d = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - 30; w += Math.exp(-Math.max(d, -40) / K); } return -K * Math.log(w + 1e-9); }
 function lakeMask(x, z) { let m = 0; for (const l of LAKES) { const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz) + (fbm(x / 210, z / 210) - .5) * .45; m = Math.max(m, sst(1.08, .70, d)); } const q = fbm(x / 1300 + 31, z / 1300 - 17) + (fbm(x / 210, z / 210) - .5) * .12; return Math.max(m, sst(.655, .72, q)); }
 function ground(x, z) {
-  const D = field(x, z), lm = lakeMask(x, z), wob = (fbm(x / 160 + 5, z / 160) - .5) * 40;
-  const hill = HH * sst(SLOPE * (1 - .55 * lm), 0, D + wob * sst(-10, 60, D) * (1 - .6 * lm));
+  const D = field(x, z), lm = lakeMask(x, z), wob = ((fbm(x / 380 - 11, z / 380 + 4) - .5) * 150 + (fbm(x / 150 + 5, z / 150) - .5) * 52);
+  const hill = HH * sst(SLOPE * (1 - .55 * lm), 0, D + wob * sst(-14, 110, D) * (1 - .6 * lm));
   const base = (fbm(x / 340, z / 340) - .5) * 10 + 6 - 42 * lm;
   return { y: hill + base * (1 - hill / HH), D, hf: hill / HH, lm };
 }
@@ -91,7 +91,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color().setRGB(lin
 const hemi = new THREE.HemisphereLight(0xd6e4f2, 0x7a8450, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe7c4, 3.2); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = 1.2; sun.shadow.radius = 3; scene.add(sun, sun.target);
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
-const U = { t: { value: 0 }, zoom: { value: 1 } };
+const U = { t: { value: 0 }, zoom: { value: 1 }, dragon: { value: new THREE.Vector4(0, 0, 0, 1) }, dragon2: { value: new THREE.Vector2(0, 1) } };
 
 /* the sea's four tiling noises, smooth to fine (same recipe) */
 function noiseTex() {
@@ -102,8 +102,31 @@ function noiseTex() {
   const t = new THREE.DataTexture(out, NS, NS, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 const NOISE = noiseTex();
+/* a dragon seen from below: spread wings with scalloped trailing edges, a long tail (wingspan = 1 unit of the texture's width) */
+function dragonTex() {
+  const Wt = 512, Ht = 320, a = document.createElement('canvas'), g = a.getContext('2d'); a.width = Wt; a.height = Ht; const cx = Wt / 2;
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
+  for (const sx of [1, -1]) {
+    const X = v => cx + sx * v; g.beginPath(); g.moveTo(X(8), 84);
+    g.quadraticCurveTo(X(40), 66, X(72), 62); g.lineTo(X(84), 44); g.lineTo(X(88), 60);                      // arm up to the wrist and its thumb claw
+    g.quadraticCurveTo(X(170), 70, X(248), 128);                                                                 // the long leading edge to the wingtip
+    const tips = [[248, 128], [214, 150], [172, 160], [128, 160], [86, 152], [12, 128]];
+    for (let i = 1; i < tips.length; i++) { const [x0, y0] = tips[i - 1], [x1, y1] = tips[i]; g.quadraticCurveTo(X((x0 + x1) / 2), Math.min(y0, y1) - 22, X(x1), y1); if (i < tips.length - 1) g.lineTo(X(x1 + 2), y1 + 9); }   // scallops between the finger tips
+    g.closePath(); g.fill(); }
+  g.beginPath(); g.ellipse(cx, 98, 13, 46, 0, 0, 7); g.fill();                                                  // body
+  g.beginPath(); g.ellipse(cx, 44, 6, 16, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(cx, 26, 8, 11, 0, 0, 7); g.fill();   // neck and head
+  for (const sx of [1, -1]) { g.lineWidth = 3; g.beginPath(); g.moveTo(cx + sx * 5, 20); g.lineTo(cx + sx * 11, 8); g.stroke(); }   // horns
+  let px = cx, py = 136; for (let i = 1; i <= 24; i++) { const t = i / 24, x = cx + Math.sin(t * 3.4) * 16 * t, y = 136 + t * 170; g.lineWidth = 11 * (1 - t) + 2; g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke(); px = x; py = y; }   // tail
+  g.beginPath(); g.moveTo(px, py + 10); g.lineTo(px - 8, py - 6); g.lineTo(px + 8, py - 6); g.closePath(); g.fill();
+  const b = document.createElement('canvas'), h = b.getContext('2d'); b.width = Wt; b.height = Ht; h.fillStyle = '#000'; h.fillRect(0, 0, Wt, Ht); h.filter = 'blur(2px)'; h.drawImage(a, 0, 0);   // soft, but not as soft as a cloud
+  const t = new THREE.CanvasTexture(b); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+const DTEX = dragonTex();
 const GL_COMMON = `
 uniform sampler2D uNoise; uniform float uT, uZoom; varying vec3 vW; varying vec3 vWN;
+uniform sampler2D uDragonTex; uniform vec4 uDragon; uniform vec2 uDragon2;   /* where it is, which way it flies; wingspan, wing beat */
+float dragonShadow(vec3 w) { if (uDragon2.x < 1.) return 0.; vec2 d = w.xz - uDragon.xy, f = uDragon.zw; vec2 q = vec2(dot(d, vec2(f.y, -f.x)) / uDragon2.y, dot(d, f)) / uDragon2.x;
+  vec2 uv = vec2(.5 + q.x, .7 + q.y / .625);   /* canvas textures are flipped: v = 1 is the head end */ if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return 0.; return texture2D(uDragonTex, uv).r; }
 vec4 nz(vec2 p, float s) { vec4 a = texture2D(uNoise, p / s), b = texture2D(uNoise, mat2(.8, -.6, .6, .8) * p / (s * 1.618) + .37); return clamp(.5 + (a + b - 1.) * .72, 0., 1.); }   /* two lattices, so it never tiles */
 float fineMarks() { return 1. - smoothstep(1.3, 2.1, 1. / uZoom); }   /* small marks fade out as you zoom out, before they turn into a pattern */
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -112,7 +135,7 @@ float sat1(float x) { return clamp(x, 0., 1.); }
 `;
 function inject(mat, vtxExtraDecl, vtxExtra, fragDecl, fragReplace) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom;
+    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom; sh.uniforms.uDragonTex = { value: DTEX }; sh.uniforms.uDragon = U.dragon; sh.uniforms.uDragon2 = U.dragon2;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;' + vtxExtraDecl)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);' + vtxExtra);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GL_COMMON + fragDecl);
@@ -182,7 +205,7 @@ vec3 groundColor() {
   c = mix(c, ld, onland); c = mix(c, vec3(.995, 1., .985), sat1(foam) * .9);
   c = mix(c, vec3(1.), (1. - smoothstep(.2, .8, abs(line + .15))) * .7);
   /* cloud shadows and paper */
-  vec2 cp = p - vec2(uT * 9., uT * 3.5); float cs = smoothstep(.56, .74, nz(cp, 2600.).x * .75 + nz(cp, 800.).y * .25); c *= 1. - .10 * cs;
+  vec2 cp = p - vec2(uT * 9., uT * 3.5); float cs = smoothstep(.56, .74, nz(cp, 2600.).x * .75 + nz(cp, 800.).y * .25); c *= 1. - .10 * cs; c *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW));
   float pg = texture2D(uNoise, gl_FragCoord.xy / 620.).w - .5; c *= 1. + .05 * pg; c += (h21(gl_FragCoord.xy) - .5) * .012;
   return c;
 }`;
@@ -235,7 +258,7 @@ inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fr
     vec3 r = diffuseColor.rgb * (.78 + .4 * h21(tid)) * mix(vec3(1.), vec3(1.08, .96, .86), h21(tid + 9.));   /* every tile its own shade */
     r = mix(r, r * .62, (1. - smoothstep(0., .25, sh)) * .9); r *= .86 + .24 * nn.z;
     r = mix(r, r * vec3(.86, .92, .74), smoothstep(.6, .8, big.x) * .5);                         /* moss on the old roofs */
-    diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); }`]]);
+    diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }`]]);
 const C = { stone: [.70, .70, .69], stone2: [.60, .60, .60], top: [.78, .78, .77], dark: [.30, .30, .32], wood: [.50, .36, .25], flag: [.80, .22, .18] };
 const ROOFS = [[.40, .46, .58], [.72, .36, .27], [.33, .36, .44], [.64, .30, .27], [.47, .52, .56]];
 function part(geo, color, x, y, z, ry = 0) {
@@ -396,13 +419,13 @@ const PLANT_V = `vec4 wp = instanceMatrix * vec4(transformed, 1.); vec3 base = i
 function plantMat(flat, sway, leafy) {
   const m = new THREE.MeshLambertMaterial({ flatShading: flat });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom; sh.uniforms.uSway = { value: sway };
+    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom; sh.uniforms.uDragonTex = { value: DTEX }; sh.uniforms.uDragon = U.dragon; sh.uniforms.uDragon2 = U.dragon2; sh.uniforms.uSway = { value: sway };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uSway; varying vec3 vW; varying vec3 vWN; varying float vH;').replace('#include <project_vertex>', PLANT_V);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GL_COMMON + 'varying float vH;').replace('#include <color_fragment>', leafy ? `#include <color_fragment>
       { vec4 g = nz(vW.xz + vW.y * vec2(.6, .3), 8.), g2 = nz(vW.xz - vW.y * .5, 23.);
         diffuseColor.rgb *= (.84 + .3 * smoothstep(.42, .6, g.z)) * (.9 + .2 * g2.x);              /* clumps of leaves catch the light */
         diffuseColor.rgb *= mix(.66, 1.08, smoothstep(.3, .95, vH));                               /* dark inside and underneath */
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, .86), smoothstep(.6, .8, g2.w) * .5); }` : `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, .86), smoothstep(.6, .8, g2.w) * .5); diffuseColor.rgb *= mix(vec3(1.), vec3(.50, .55, .66), dragonShadow(vW)); }` : `#include <color_fragment>
       { vec4 g = nz(vW.xz + vW.y, 6.); diffuseColor.rgb *= .86 + .28 * g.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .92, .72), smoothstep(.6, .78, g.y) * step(.3, vWN.y) * .6); }`);
   };
   return m;
@@ -538,6 +561,17 @@ function placeTags() {
 let last = performance.now(), rebuildAt = 0, dirtyRect = null;
 const grow = (r, x0, z0, x1, z1) => r ? [Math.min(r[0], x0), Math.min(r[1], z0), Math.max(r[2], x1), Math.max(r[3], z1)] : [x0, z0, x1, z1];
 function touch(c) { const R = 300; dirtyRect = grow(dirtyRect, Math.min(c.x, c.px ?? c.x) - c.ax - R, Math.min(c.z, c.pz ?? c.z) - c.az - R, Math.max(c.x, c.px ?? c.x) + c.ax + R, Math.max(c.z, c.pz ?? c.z) + c.az + R); c.px = c.x; c.pz = c.z; }
+const DR = { on: false, wait: 3, x: 0, z: 0, a: 0, turn: 0, t: 0, L: 0 };
+function stepDragon(dt) {
+  const u = U.dragon.value, u2 = U.dragon2.value;
+  if (!DR.on) { u2.x = 0; DR.wait -= dt; if (DR.wait > 0) return;
+    const reach = Math.hypot(innerWidth, innerHeight) / 2 / view.zoom + 500; DR.a = Math.random() * Math.PI * 2; const off = (Math.random() - .5) * reach * .6;
+    DR.x = view.x - Math.cos(DR.a) * reach - Math.sin(DR.a) * off; DR.z = view.z - Math.sin(DR.a) * reach + Math.cos(DR.a) * off; DR.turn = (Math.random() - .5) * .12; DR.t = 0; DR.L = reach; DR.on = true; }
+  DR.t += dt; DR.a += DR.turn * dt; const sp = 150; DR.x += Math.cos(DR.a) * sp * dt; DR.z += Math.sin(DR.a) * sp * dt;
+  const beat = sst(.2, .5, Math.sin(DR.t * .45 + 1)) ;                                                   // glides, then a few strokes
+  u.set(DR.x, DR.z, Math.cos(DR.a), Math.sin(DR.a)); u2.set(340, 1 - .38 * beat * (.5 + .5 * Math.sin(DR.t * 5.5)));
+  if (DR.t * sp > DR.L * 2 + 400) { DR.on = false; DR.wait = 8 + Math.random() * 14; }
+}
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const k = 1 - Math.exp(-dt * 5); U.t.value = now / 1000; U.zoom.value = view.zoom;
   view.tilt += (want.tilt - view.tilt) * k; view.yaw += (want.yaw - view.yaw) * k; view.zoom *= Math.exp((Math.log(want.zoom) - Math.log(view.zoom)) * k);
@@ -549,10 +583,10 @@ function frame(now) {
   if (recentre(false)) { dirty = true; plantCells.clear(); }
   if (dirty && now > rebuildAt) { const r = dirtyRect; shapeTerrain(r); dirtyRect = null; buildCastles(); placePlants(r); dirty = false; rebuildAt = now + (drag || settling ? 30 : 0); }
   else if (Math.hypot(view.x - plantsAt.x, view.z - plantsAt.z) > 350 || view.zoom < plantsAt.zoom * .8) placePlants(null);
-  placeSheets(); stepSheep(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, cam); placeTags();
+  placeSheets(); stepSheep(dt); stepDragon(dt); applyCam(); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, cam); placeTags();
   requestAnimationFrame(frame);
 }
 recentre(true);
 requestAnimationFrame(frame);
-window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; } };
+window.__castle = { view, want, CARDS, castleMesh, setDirty: () => { dirty = true; }, DR, U };
 </script>

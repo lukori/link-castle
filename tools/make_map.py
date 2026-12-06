@@ -71,6 +71,7 @@ s=s[:a]+r'''vec3 groundColor() {
   c = mix(c, ld, onland);
   c = mix(c, ink, (1. - smoothstep(.2, .6, abs(line))) * .9);
   c = mix(c, ink * 1.3, (1. - smoothstep(.15, .45, abs(line + 2.8))) * .55 * (1. - onland));
+  c *= mix(vec3(1.), vec3(.55, .48, .40), dragonShadow(vW));
   return c;
 '''+s[b:]
 

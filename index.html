@@ -713,8 +713,8 @@ function shipPath(prev, lake) {
   return best || (prev ? shipPath(null, lake) : null);
 }
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), ZV = new THREE.Vector3(0, 0, 1);
-// two longships: one on the big south-eastern lake, one on the lake by the first castles
-const ships = [makeShip({ c: [1420, 1800], reach: 560 }), makeShip({ c: [150, 470], reach: 440 })];
+// three longships: on the big south-eastern lake, on the lake by the first castles, and on the far north-western lake round direct.mit.edu's island
+const ships = [makeShip({ c: [1420, 1800], reach: 560 }), makeShip({ c: [150, 470], reach: 440 }), makeShip({ c: [-2525, -4063], reach: 600 })];
 function stepShip(dt, now) { for (const S of ships) stepOne(S, dt, now); }
 function stepOne(S, dt, now) {
   const g = S.g;

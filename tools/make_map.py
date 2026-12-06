@@ -23,8 +23,10 @@ R("#help{position:fixed;left:0;right:0;bottom:22px;width:max-content;max-width:9
 
 # ---- scene
 R("scene.background = new THREE.Color().setRGB(lin(.62), lin(.72), lin(.42));", "scene.background = new THREE.Color().setRGB(lin(.88), lin(.80), lin(.60));")
-R("const hemi = new THREE.HemisphereLight(0xfff4dc, 0x7d8a58, 1.55);", "const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75);")
-R("sun.intensity = lowSun ? 3.0 : 2.8; hemi.intensity = lowSun ? 1.35 : 1.55;", "sun.intensity = lowSun ? 2.8 : 2.5; hemi.intensity = lowSun ? 1.55 : 1.75;")
+R("const hemi = new THREE.HemisphereLight(0xd6e4f2, 0x7a8450, 1.3);", "const hemi = new THREE.HemisphereLight(0xfff4dc, 0xa08a60, 1.75);")
+R("sun.intensity = lowSun ? 3.4 : 3.2; hemi.intensity = lowSun ? 1.1 : 1.3;", "sun.intensity = lowSun ? 2.8 : 2.5; hemi.intensity = lowSun ? 1.55 : 1.75;")
+
+R("const sun = new THREE.DirectionalLight(0xffe7c4, 3.2);", "const sun = new THREE.DirectionalLight(0xfff1d6, 2.8);")
 
 # ---- the ground, as a map on parchment
 a=s.index("vec3 groundColor() {"); b=s.index("}`;\nconst SIZE")

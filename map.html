@@ -176,7 +176,8 @@ const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, N, N); tgeo.rotateX(-Math.PI / 
 const VC = tgeo.attributes.position.count; tgeo.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(VC * 3), 3));
 const tmat = new THREE.MeshLambertMaterial();
 inject(tmat, 'attribute vec3 aLand; varying vec3 vLand;', 'vLand = aLand;', TERRAIN_FRAG, [['vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( pow(groundColor(), vec3(2.2)), opacity );']]);
-const terrain = new THREE.Mesh(tgeo, tmat); terrain.receiveShadow = terrain.castShadow = true; terrain.frustumCulled = false; scene.add(terrain);
+// the light already shades the slopes; a cast hill shadow only striped them
+const terrain = new THREE.Mesh(tgeo, tmat); terrain.receiveShadow = true; terrain.frustumCulled = false; scene.add(terrain);
 const land = { cx: 1e9, cz: 1e9 };
 // shape the vertices inside rect [x0, z0, x1, z1] (all of them when rect is null), then their normals
 function shapeTerrain(rect) {
@@ -192,23 +193,38 @@ function recentre(force) { const cx = Math.round(view.x / STEP) * STEP, cz = Mat
 
 /* ================= castles: gray stone with courses of blocks ================= */
 const CASTLE_FRAG = `varying vec3 vColor2;`;
-const castleMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const castleMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 inject(castleMat, '', '', '', [['#include <color_fragment>', `#include <color_fragment>
   { vec3 n = normalize(vWN); float vert = 1. - abs(n.y); vec3 vc = vColor.rgb; float chroma = max(vc.r, max(vc.g, vc.b)) - min(vc.r, min(vc.g, vc.b));
     float stone = 1. - smoothstep(.015, .05, chroma), roof = smoothstep(.05, .1, chroma) * step(.2, n.y) * step(n.y, .985);
-    float u = abs(n.x) > abs(n.z) ? vW.z : vW.x; float row = floor(vW.y / 5.); float uu = u / 9. + .5 * mod(row, 2.);
-    float fy = fract(vW.y / 5.), fx = fract(uu), mortar = max(1. - smoothstep(0., .14, fy), 1. - smoothstep(0., .07, min(fx, 1. - fx)));
-    vec3 s = diffuseColor.rgb * (.88 + .22 * h21(vec2(floor(uu), row) + 3.)); s = mix(s, s * .62, mortar * vert * .85);
-    vec4 nn = nz(vW.xz + vW.y * .7, 60.); s *= .92 + .16 * nn.x;                                    /* weathering */
-    float foot = 1. - smoothstep(0., 16., vW.y - ${HH}.); s = mix(s, s * vec3(.62, .70, .55), foot * vert * .55);   /* damp moss at the foot */
-    s = mix(s, s * 1.15, (1. - vert) * .5);                                                         /* sunlit wall-walks */
+    float ax = smoothstep(.3, .7, abs(n.x)), row = floor(vW.y / 5.), off = .5 * mod(row, 2.) + h21(vec2(row, 5.)) * .3;   /* courses of blocks, never quite even */
+    float ux = vW.x / (8. + 3. * h21(vec2(row, 1.))) + off, uz = vW.z / (8. + 3. * h21(vec2(row, 2.))) + off, u = mix(vW.x, vW.z, step(.5, ax));
+    float fx = mix(fract(ux), fract(uz), ax), fy = fract(vW.y / 5.); vec2 bid = vec2(floor(mix(ux, uz, step(.5, ax))), row);
+    float mortar = max(1. - smoothstep(0., .14, fy), 1. - smoothstep(0., .07, min(fx, 1. - fx)));
+    float hv = h21(bid + 3.), hw = h21(bid + 17.);
+    vec3 s = diffuseColor.rgb * (.80 + .34 * hv);
+    s *= mix(vec3(1.07, 1.0, .88), vec3(.92, .97, 1.06), hw);                                       /* warm and cool stones side by side */
+    s = mix(s, s * .55, mortar * vert * .8); s = mix(s, s * 1.12, (1. - smoothstep(.0, .25, fy)) * (1. - mortar) * vert * .5);   /* each block catches light on its top */
+    vec4 nn = nz(vW.xz + vW.y * .7, 60.), big = nz(vW.xz * .6 + vW.y * .9, 170.); s *= (.86 + .26 * nn.x) * (.9 + .2 * big.y);   /* weathering */
+    float rain = nz(vec2(vW.x + vW.z, vW.y * .05), 26.).y; s = mix(s, s * vec3(.74, .73, .70), smoothstep(.52, .8, rain) * vert * .55);   /* rain streaks down from the battlements */
+    float hh = vW.y - ${HH}.; s *= mix(.76, 1.07, smoothstep(-12., 46., hh));                    /* darker low down, lit high up */
+    float foot = 1. - smoothstep(0., 16., hh); s = mix(s, s * vec3(.62, .70, .55), foot * vert * .55);   /* damp moss at the foot */
+    s = mix(s, s * vec3(.80, .9, .66), smoothstep(.62, .8, nn.y * .6 + big.z * .4) * .45);      /* lichen */
+    s = mix(s, s * 1.04, (1. - vert) * .5);                                                         /* sunlit wall-walks */
     diffuseColor.rgb = mix(diffuseColor.rgb, s * vec3(1.12, 1.02, .80), stone);
-    float sh = fract(vW.y / 3.2 + .5 * step(.5, fract(u / 7.))); vec3 r = diffuseColor.rgb * (.9 + .2 * h21(floor(vec2(u / 3.5, vW.y / 3.2))));
-    r = mix(r, r * .7, (1. - smoothstep(0., .22, sh)) * .9); diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); }`]]);
+    { float fr = floor(vW.z / 6.), fu = vW.x / 8. + .5 * mod(fr, 2.) + h21(vec2(fr, 8.)); vec2 sid = vec2(floor(fu), fr);   /* flagstones on every flat top */
+      float fx2 = fract(fu), fz2 = fract(vW.z / 6.), jo = max(1. - smoothstep(0., .08, min(fz2, 1. - fz2)), 1. - smoothstep(0., .06, min(fx2, 1. - fx2)));
+      vec3 f = diffuseColor.rgb * (.82 + .28 * h21(sid + 4.)) * (.86 + .24 * nn.x); f = mix(f, f * .68, jo * .7); f = mix(f, f * vec3(.84, .9, .74), smoothstep(.6, .8, big.z) * .45);
+      diffuseColor.rgb = mix(diffuseColor.rgb, f, smoothstep(.9, .98, n.y)); }
+    float ty = floor(vW.y / 3.2), sh = fract(vW.y / 3.2); vec2 tid = vec2(floor(u / 3.5 + .5 * mod(ty, 2.)), ty);
+    vec3 r = diffuseColor.rgb * (.78 + .4 * h21(tid)) * mix(vec3(1.), vec3(1.08, .96, .86), h21(tid + 9.));   /* every tile its own shade */
+    r = mix(r, r * .62, (1. - smoothstep(0., .25, sh)) * .9); r *= .86 + .24 * nn.z;
+    r = mix(r, r * vec3(.86, .92, .74), smoothstep(.6, .8, big.x) * .5);                         /* moss on the old roofs */
+    diffuseColor.rgb = mix(diffuseColor.rgb, r, roof); }`]]);
 const C = { stone: [.70, .70, .69], stone2: [.60, .60, .60], top: [.78, .78, .77], dark: [.30, .30, .32], wood: [.50, .36, .25], flag: [.74, .20, .13] };
 const ROOFS = [[.74, .24, .15], [.26, .37, .62], [.80, .58, .26], [.62, .20, .16], [.30, .42, .58]];
 function part(geo, color, x, y, z, ry = 0) {
-  geo = geo.index ? geo.toNonIndexed() : geo; if (geo.attributes.uv) geo.deleteAttribute('uv'); if (ry) geo.rotateY(ry); geo.translate(x, y, z);
+  const sharp = (geo.parameters?.radialSegments ?? 99) <= 4; geo = geo.index ? geo.toNonIndexed() : geo; if (sharp) geo.computeVertexNormals(); if (geo.attributes.uv) geo.deleteAttribute('uv'); if (ry) geo.rotateY(ry); geo.translate(x, y, z);
   const n = geo.attributes.position.count, a = new Float32Array(n * 3), l = color.map(lin); for (let i = 0; i < n; i++) a.set(l, i * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
 }
@@ -357,8 +373,27 @@ const stoneG = new THREE.IcosahedronGeometry(1, 0);
 const flowerG = blob([[-.5, .2, .1, .22], [.4, .2, -.3, .2], [.1, .2, .5, .21], [.6, .2, .5, .18], [-.2, .2, -.6, .2]], 0);
 const lilyG = new THREE.CylinderGeometry(1, 1, .3, 9);
 const reedG = mergeGeometries([[-.4, 0, 1.1], [.3, .2, 1.4], [0, -.4, 1.2], [.5, -.3, .9], [-.2, .4, 1.0]].map(([x, z, h]) => { const g = new THREE.ConeGeometry(.12, h, 4); g.translate(x, h / 2, z); g.deleteAttribute('uv'); return g; }));
-function inst(geo, cap, shadow = true, flat = true) { const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ flatShading: flat }), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
-const PL = { cypress: inst(cypressG, 9000), crown: inst(crownG, 9000), trunk: inst(trunkG, 9000), bush: inst(bushG, 9000), stone: inst(stoneG, 5000), flower: inst(flowerG, 8000, false), lily: inst(lilyG, 3000, false), reed: inst(reedG, 4000) };
+const PLANT_V = `vec4 wp = instanceMatrix * vec4(transformed, 1.); vec3 base = instanceMatrix[3].xyz; float hgt = max(wp.y - base.y, 0.);
+  float sw = sin(uT * 1.3 + base.x * .02 + base.z * .013) + .4 * sin(uT * 2.7 + base.x * .05 - base.z * .03);
+  wp.x += sw * hgt * hgt * .00045 * uSway; wp.z += sw * hgt * hgt * .00018 * uSway;
+  vW = (modelMatrix * wp).xyz; vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal); vH = position.y;
+  vec4 mvPosition = modelViewMatrix * wp; gl_Position = projectionMatrix * mvPosition;`;
+function plantMat(flat, sway, leafy) {
+  const m = new THREE.MeshLambertMaterial({ flatShading: flat });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uNoise = { value: NOISE }; sh.uniforms.uT = U.t; sh.uniforms.uZoom = U.zoom; sh.uniforms.uSway = { value: sway };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uSway; varying vec3 vW; varying vec3 vWN; varying float vH;').replace('#include <project_vertex>', PLANT_V);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GL_COMMON + 'varying float vH;').replace('#include <color_fragment>', leafy ? `#include <color_fragment>
+      { vec4 g = nz(vW.xz + vW.y * vec2(.6, .3), 8.), g2 = nz(vW.xz - vW.y * .5, 23.);
+        diffuseColor.rgb *= (.84 + .3 * smoothstep(.42, .6, g.z)) * (.9 + .2 * g2.x);              /* clumps of leaves catch the light */
+        diffuseColor.rgb *= mix(.66, 1.08, smoothstep(.3, .95, vH));                               /* dark inside and underneath */
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.06, .86), smoothstep(.6, .8, g2.w) * .5); }` : `#include <color_fragment>
+      { vec4 g = nz(vW.xz + vW.y, 6.); diffuseColor.rgb *= .86 + .28 * g.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .92, .72), smoothstep(.6, .78, g.y) * step(.3, vWN.y) * .6); }`);
+  };
+  return m;
+}
+function inst(geo, cap, shadow = true, flat = true, sway = 0, leafy = true) { const m = new THREE.InstancedMesh(geo, plantMat(flat, sway, leafy), cap); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); m.count = 0; scene.add(m); return m; }
+const PL = { cypress: inst(cypressG, 9000, true, false, 1), crown: inst(crownG, 9000, true, false, 1), trunk: inst(trunkG, 9000, true, false, 1, false), bush: inst(bushG, 9000, true, false, .7), stone: inst(stoneG, 5000, true, true, 0, false), flower: inst(flowerG, 8000, false, false, .5), lily: inst(lilyG, 3000, false, false, 0), reed: inst(reedG, 4000, true, true, 2) };
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E = new THREE.Euler(), COL = new THREE.Color();
 const put = (m, x, y, z, sx, sy, sz, ry, r, g, b, rx = 0, rz = 0) => { const i = m.count++; if (i >= m.instanceMatrix.count) { m.count--; return; } E.set(rx, ry, rz); Q4.setFromEuler(E); M4.compose(V3.set(x, y, z), Q4, S3.set(sx, sy, sz)); m.setMatrixAt(i, M4); m.setColorAt(i, COL.setRGB(lin(r), lin(g), lin(b))); };
 let plantsAt = { x: 1e9, z: 1e9, zoom: 1 };

@@ -49,7 +49,7 @@ input,textarea{font:inherit;color:inherit}:focus-visible{outline:1px solid var(-
 #up{display:flex;flex-direction:column;gap:6px;margin-top:-8px}#up p{margin:0;font-size:14px;line-height:1.35;color:var(--ink)}#form #f-thoughts{border:0;border-radius:44px 52px 40px 56px/52px 42px 58px 44px;background:#f9e9a0;padding:20px 26px;margin-top:6px;line-height:1.4;box-shadow:none}#form #f-thoughts:focus{box-shadow:0 0 0 1px var(--ink)}#f-note{field-sizing:content}
 #form label{display:flex;flex-direction:column;font-size:14px;color:var(--soft)}
 #form input,#form textarea,#search{width:100%;background:none;border:0;border-bottom:1px solid #a3a28a;border-radius:0;padding:5px 0;resize:none;color:var(--ink);font-size:17px}#form input:focus,#form textarea:focus,#search:focus{outline:0;border-color:var(--ink);box-shadow:0 1px var(--ink)}
-#form #drop{flex-direction:row;justify-content:space-between;cursor:pointer;position:relative}#drop:hover,#drop.over,#drop:focus-within{color:var(--ink);text-decoration:underline;text-underline-offset:4px}#drop-t{overflow:hidden;text-overflow:ellipsis}#f-file{position:absolute;opacity:0;width:1px;height:1px}
+#form #drop,#form #cover{flex-direction:row;justify-content:space-between;cursor:pointer;position:relative}#drop:hover,#drop.over,#drop:focus-within,#cover:hover,#cover:focus-within{color:var(--ink);text-decoration:underline;text-underline-offset:4px}#drop-t,#cover-t{overflow:hidden;text-overflow:ellipsis}#f-file,#f-cover{position:absolute;opacity:0;width:1px;height:1px}
 #form footer{display:flex;gap:18px;align-items:center}#f-go{background:var(--ink);color:var(--paper);padding:8px 22px}#f-go:disabled{opacity:.4}#f-del{margin-inline-start:auto;color:var(--soft);text-decoration:underline;text-underline-offset:4px}#f-del:hover{color:var(--ink)}#f-err{margin:0;font-size:14px}
 .x{position:absolute;top:8px;left:8px;width:40px;height:40px;text-align:center;font-size:22px}
 #view figure{margin:0;text-align:center}#view-body>*{max-width:88vw;max-height:80vh}#view-body iframe{width:88vw;height:80vh;border:0;background:#fff}figcaption{margin-top:12px}
@@ -84,7 +84,8 @@ input,textarea{font:inherit;color:inherit}:focus-visible{outline:1px solid var(-
 <label>קישור<input id="f-url" dir="ltr" inputmode="url" autocomplete="off"></label>
 <label id="row-title" hidden>כותרת<input id="f-title" maxlength="120" dir="auto" autocomplete="off"></label>
 <div id="up"><p>עדיף קישור. המקום לקבצים קטן, וסרטונים אפשר להוסיף רק כקישור.</p>
-<label id="drop"><input id="f-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,audio/mpeg"><span id="drop-t"></span><button id="drop-x" type="button" aria-label="להסיר קובץ" hidden>×</button></label></div>
+<label id="drop"><input id="f-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,audio/mpeg"><span id="drop-t"></span><button id="drop-x" type="button" aria-label="להסיר קובץ" hidden>×</button></label>
+<label id="cover"><input id="f-cover" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif"><span id="cover-t"></span><button id="cover-x" type="button" aria-label="להסיר את תמונת השער" hidden>×</button></label></div>
 <label>נושא<input id="f-topic" maxlength="40" list="topics" autocomplete="off"><datalist id="topics"></datalist></label>
 <label>תיאור קצר, על הכרטיס<textarea id="f-note" rows="1" maxlength="220"></textarea></label>
 <label>מחשבות<textarea id="f-thoughts" rows="4" maxlength="600" dir="auto"></textarea></label>
@@ -907,12 +908,21 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'im
 async function call(path, body) { const r = await fetch(DB + path, { method: 'POST', headers: JSONH, body: JSON.stringify(body) }), d = await r.json().catch(() => null); if (!r.ok) throw new Error(/too many/.test(d?.message) ? 'יותר מדי שינויים ברגע אחד. אפשר לנסות שוב עוד כמה דקות.' : 'לא הצלחתי לשמור'); return d; }
 function cleanURL(u) { let url = (u || '').trim(); if (url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = 'https://' + url; if (url) { try { if (!/^https?:$/.test(new URL(url).protocol)) throw 0; } catch { throw new Error('הקישור לא תקין'); } } return url; }
 async function upload(f) { const ext = EXT[f.type]; if (!ext) throw new Error(/^video/.test(f.type) ? 'סרטונים רק כקישור' : 'סוג הקובץ לא נתמך'); const file = `${crypto.randomUUID()}.${ext}`, r = await fetch(`${DB}/storage/v1/object/files/${file}`, { method: 'POST', headers: { ...HEAD, 'Content-Type': f.type }, body: f }); if (!r.ok) throw new Error('הקובץ לא עלה'); return file; }
+// the card's cover: the picture chosen for it, or else the first page of a PDF, drawn by pdf.js (vendor/pdfjs, Mozilla, Apache 2.0); a card is fine without one
+async function firstPage(f, w = 900) {
+  const at = n => new URL('vendor/pdfjs/' + n, document.baseURI).href, pdfjs = await import(at('pdf.min.mjs')); pdfjs.GlobalWorkerOptions.workerSrc = at('pdf.worker.min.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+  try { const page = await doc.getPage(1), v = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width }), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(v.width); c.height = Math.round(Math.min(v.height, v.width * 1.15)); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: v }).promise; const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .86)); return new File([b], 'cover.jpg', { type: 'image/jpeg' }); } finally { doc.destroy(); }
+}
+async function coverFor(item) { if (item.cover) return upload(item.cover); if (item.file && item.file.type === 'application/pdf') { try { return await upload(await firstPage(item.file)); } catch { } } return ''; }
 const preview = async url => { try { return await call('/functions/v1/preview', { url }); } catch { return {}; } };
 const clampF = v => Math.max(-150, Math.min(150, v));
 const store = {
   async add(item, x, z) {
     const url = cleanURL(item.url); let file = '', img = '', title = '';
     if (item.file) { file = await upload(item.file); if (item.file.type.startsWith('image/')) img = file; title = (item.fileName || '').replace(/\.[^.]+$/, ''); }
+    img = await coverFor(item) || img;
     if (url) { const p = await preview(url); title = title || p.title; img = img || p.img || ''; title = title || new URL(url).hostname; }
     const d = await call('/rest/v1/rpc/add_card', { p: { name: item.name, topic: item.topic || '', note: item.note || '', thoughts: item.thoughts || '', title: (title || 'ללא שם').slice(0, 120), url, file, img, x: clampF(x / 17.6), z: clampF(z / 17.6), rot: 0 }, p_key: crypto.randomUUID() + crypto.randomUUID() });
     await call('/rest/v1/rpc/move_card_castle', { p_id: d.id, p_x: Math.round(x), p_z: Math.round(z) }).catch(() => {}); return { ...fromDB(d), x, z };
@@ -920,7 +930,8 @@ const store = {
   async update(it, item) {
     const p = { name: item.name, title: item.title, topic: item.topic, note: item.note, thoughts: item.thoughts, url: cleanURL(item.url) };
     if (item.file) { p.file = await upload(item.file); p.img = item.file.type.startsWith('image/') ? p.file : ''; }
-    if (p.url && p.url !== it.url) { const q = await preview(p.url); if (item.title === it.title && q.title) p.title = q.title; if (!p.img && !(it.file && it.file === it.img)) p.img = q.img || ''; }
+    { const c = await coverFor(item); if (c) p.img = c; }
+    if (p.url && p.url !== it.url) { const q = await preview(p.url); if (item.title === it.title && q.title) p.title = q.title; if (!p.img && !it.file && !item.file) p.img = q.img || ''; }
     return fromDB(await call('/rest/v1/rpc/update_card', { p_id: it.id, p }));
   },
   async remove(id) { if (await call('/rest/v1/rpc/remove_card', { p_id: id }) !== true) throw new Error('לא הצלחתי למחוק'); },
@@ -969,14 +980,16 @@ const ui = {
     }
     $('none').hidden = !all.length || ul.children.length > 0;
   },
-  fill(it) { this.it = it || null; this.file = null; $('f-file').value = ''; for (const k of ['url', 'title', 'topic', 'note', 'thoughts']) $('f-' + k).value = it ? it[k] || '' : ''; if (it) $('f-name').value = it.name || ''; $('row-title').hidden = $('f-del').hidden = !it; $('f-go').textContent = it ? 'לשמור' : 'להוסיף'; this.unsure(); this.show(); },
+  fill(it) { this.it = it || null; this.file = this.cover = null; $('f-file').value = $('f-cover').value = ''; for (const k of ['url', 'title', 'topic', 'note', 'thoughts']) $('f-' + k).value = it ? it[k] || '' : ''; if (it) $('f-name').value = it.name || ''; $('row-title').hidden = $('f-del').hidden = !it; $('f-go').textContent = it ? 'לשמור' : 'להוסיף'; this.unsure(); this.show(); },
   unsure() { clearTimeout(this.sure); this.sure = 0; $('f-del').textContent = 'למחוק'; },
   edit(it) { if (innerWidth < 700) this.toggle(false); this.fill(it); $('f-err').textContent = ''; $('form-wrap').hidden = false; $('form').scrollTop = 0; },
   plant(at) { if (readOnly) return; this.at = at; if (this.it) { this.fill(null); $('f-name').value = ''; } $('form-wrap').hidden = false; $('f-err').textContent = ''; $('f-name').value ||= localStorage.getItem('forest-writer') || ''; if (matchMedia('(hover:hover)').matches) ($('f-name').value ? $('f-url') : $('f-name')).focus({ preventScroll: true }); },
   form() {
-    const drop = $('drop'), inp = $('f-file');
-    const show = this.show = () => { $('drop-t').textContent = this.file ? this.file.name : this.it && this.it.file ? 'להחליף את הקובץ' : 'לצרף תמונה, PDF או שמע'; $('drop-x').hidden = !this.file; };
+    const drop = $('drop'), inp = $('f-file'), cin = $('f-cover'); this.cover = null;
+    const show = this.show = () => { $('drop-t').textContent = this.file ? this.file.name : this.it && this.it.file ? 'להחליף את הקובץ' : 'לצרף תמונה, PDF או שמע'; $('drop-x').hidden = !this.file; $('cover-t').textContent = this.cover ? this.cover.name : this.it && this.it.img ? 'להחליף את תמונת השער' : 'תמונת שער (לא חובה)'; $('cover-x').hidden = !this.cover; };
     const take = f => { const bad = /^video\//.test(f.type) || /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(f.name) ? 'סרטונים אפשר להוסיף רק כקישור' : !/^(image\/(jpeg|png|webp|gif|avif)|application\/pdf|audio\/mpeg)$/.test(f.type) ? 'סוג הקובץ לא נתמך' : f.size > (/^image\/(jpeg|png|webp)$/.test(f.type) ? 40e6 : 10e6) ? 'הקובץ גדול מ־10 מ״ב, עדיף קישור' : ''; if (bad) { $('f-err').textContent = bad; inp.value = ''; return; } this.file = f; $('f-err').textContent = ''; show(); };
+    // the cover picture: any photo; without one a PDF gets its first page
+    cin.onchange = () => { const f = cin.files[0]; if (!f) return; if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(f.type)) { $('f-err').textContent = 'תמונת השער צריכה להיות תמונה'; cin.value = ''; return; } if (f.size > 40e6) { $('f-err').textContent = 'התמונה גדולה מדי'; cin.value = ''; return; } this.cover = f; $('f-err').textContent = ''; show(); }; $('cover-x').onclick = e => { e.preventDefault(); this.cover = null; cin.value = ''; show(); };
     show(); inp.onchange = () => inp.files[0] && take(inp.files[0]); $('drop-x').onclick = e => { e.preventDefault(); this.file = null; inp.value = ''; show(); };
     addEventListener('dragover', e => { e.preventDefault(); if (readOnly) return; if ($('form-wrap').hidden) this.plant(null); drop.classList.add('over'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
     addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (readOnly) return; const f = e.dataTransfer.files[0]; if (f) take(f); else { const u = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'); if (u) $('f-url').value = u.trim(); } });
@@ -986,8 +999,8 @@ const ui = {
       e.preventDefault(); const name = $('f-name').value.trim(), url = $('f-url').value.trim(), err = $('f-err'); if (!name) { err.textContent = 'חסר השם שלך'; $('f-name').focus(); return; } const cur = this.it; if (cur && !$('f-title').value.trim()) { err.textContent = 'חסרה כותרת'; $('f-title').focus(); return; } if (!url && !this.file && !(cur && cur.file)) { err.textContent = 'צריך קישור או קובץ'; $('f-url').focus(); return; }
       const b = $('f-go'); b.disabled = true; if (!cur) localStorage.setItem('forest-writer', name);
       try {
-        let file, fileName; if (this.file) { fileName = this.file.name; file = await pack(this.file); }
-        const d = { name, url, title: $('f-title').value.trim(), topic: $('f-topic').value.trim(), note: $('f-note').value.trim(), thoughts: $('f-thoughts').value.trim(), file, fileName };
+        let file, fileName; if (this.file) { fileName = this.file.name; file = await pack(this.file); } const cover = this.cover ? await pack(this.cover) : null;
+        const d = { name, url, title: $('f-title').value.trim(), topic: $('f-topic').value.trim(), note: $('f-note').value.trim(), thoughts: $('f-thoughts').value.trim(), file, fileName, cover };
         if (cur) changeCastle(cur, await store.update(cur, d));
         else { const c = {}; placeNear(c, this.at || [view.x, view.z]); const it = await store.add(d, c.x, c.z); goTo(addCastle(it)); }
         this.refresh(); this.fill(null); if (cur) $('f-name').value = ''; this.closeAll();
